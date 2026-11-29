@@ -173,6 +173,8 @@ Electron passes the web `Notification` API through to the freedesktop Notificati
 - Set **`backgroundThrottling: false`**. Otherwise a window hidden to the tray gets throttled, and messages and notifications arrive late.
 - On notification click, show and focus the window.
 
+Implemented in Phase 6: Electron has no main-process event for web notification clicks, so the preload wraps the page's `Notification` constructor and relays trusted `click` events over IPC; the main process then shows and focuses that window. Service-worker notifications (`registration.showNotification`) are not covered (⚠️ verify which kind Teams and Outlook use).
+
 ### 3.6 Calls & screen sharing
 
 Electron rejects `getDisplayMedia()` unless the app installs a handler. On Wayland, `desktopCapturer.getSources()` opens the portal picker and returns the source the user chose. On X11 we need a small picker UI of our own.
@@ -188,6 +190,8 @@ session.setDisplayMediaRequestHandler(async (_req, cb) => {
 
 Camera and microphone also need the `media` permission.
 
+Implemented in Phase 6 (`src/screenshare/`): the handler also requires `display-capture` in the config and an internal requester. On X11 the picker always opens, even for a single screen, so a page never captures without the user choosing. Only video is passed; `audio: 'loopback'` is Windows-only.
+
 ### 3.7 Permissions & web security
 
 ```js
@@ -197,6 +201,8 @@ ses.setPermissionRequestHandler((_wc, perm, cb, details) =>
 ses.setPermissionCheckHandler((_wc, perm, origin) =>
   ALLOWED.has(perm) && hostMatches(origin, internal));
 ```
+
+Implemented in Phase 6 (`src/policy/permissions.ts`, `src/permissions.ts`). Besides the requesting frame, the top-level page and the embedding origin must be internal too, so an internal iframe inside a foreign page gets nothing. Without these handlers Electron grants every permission, so they are installed before the first window is created.
 
 Baseline `webPreferences`: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`. Keep the preload minimal: badge/DOM hooks only, exposed through `contextBridge`.
 

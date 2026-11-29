@@ -32,6 +32,7 @@ pwa4linux/
 │   │   └── load.ts          # bundled apps/*.json + ~/.config/pwa4linux/<id>.json deep-merge
 │   ├── policy/
 │   │   ├── url.ts           # PURE: hostMatches, classifyUrl, isSafeExternal
+│   │   ├── permissions.ts   # PURE: decidePermission (config allow-list + internal origins)
 │   │   └── install.ts       # wires url.ts into web-contents-created
 │   ├── window.ts            # BrowserWindow factory, size persistence, close-to-tray
 │   ├── window-state.ts      # PURE: saved state parsing, bounds restore, Wayland detection
@@ -44,7 +45,11 @@ pwa4linux/
 │   │   ├── overlay.ts       # PURE: count drawn onto the tray icon bitmap
 │   │   └── install.ts       # wires the configured source into launcher + tray
 │   ├── permissions.ts       # permission request/check handlers
-│   ├── screenshare.ts       # setDisplayMediaRequestHandler (+ X11 picker)
+│   ├── notifications.ts     # notification click → show and focus the window
+│   ├── screenshare/
+│   │   ├── picker.ts        # PURE: portal vs. picker flow, picker items, picker page
+│   │   ├── picker-preload.ts  # X11 picker: builds the list, reports the choice
+│   │   └── install.ts       # setDisplayMediaRequestHandler + picker window
 │   ├── protocols.ts         # PURE: protocol URL → https URL templating
 │   ├── desktop-entry.ts     # PURE: render .desktop file text
 │   ├── autostart.ts         # ~/.config/autostart/<id>.desktop
@@ -176,6 +181,11 @@ Done (2026-11-29), manual checks and the Teams/Outlook source still open:
 - `screenshare.ts`: `setDisplayMediaRequestHandler`. On Wayland it uses the portal source directly. On X11 it opens a minimal picker window that lists `desktopCapturer.getSources()` thumbnails.
 - **Manual**: Teams test call (camera, mic, screen share) on KDE Wayland, plus one X11 session.
 
+Done (2026-11-29), manual checks still open:
+- `policy/permissions.ts` (pure) decides: a permission is granted only if `permissions` lists it, the requesting frame is internal (same allow-list as the URL policy) and so are the pages around it (top-level URL, `embeddingOrigin`). Unknown requesters are denied; unknown context (service-worker checks have no webContents) is skipped. `permissions.ts` installs the request and check handlers on the default session in `ready()`, before the window exists, since Electron grants everything without them. Denials are logged once per permission and origin; grants are logged too in dev.
+- Notification click: the preload wraps the main world's `Notification` constructor and adds a click listener (trusted events only) that relays to IPC; `notifications.ts` shows and focuses the sender's window. Notifications shown by a service worker (`registration.showNotification`) bypass the wrapper (⚠️ check whether Teams/Outlook use them).
+- Screen share: `screenshare/install.ts` checks `display-capture` with the same rules (`securityOrigin`, frame and top-level URL), then calls `desktopCapturer.getSources`. On Wayland that call runs the portal dialog, so the first source is used. On X11 a modal picker opens over the requesting window: a static `data:` page whose CSP allows no scripts, filled by `picker-preload.ts` with thumbnails and names (as text). Only an offered source id is accepted. Video only (loopback audio is Windows-only); one request at a time; cancel or an empty list rejects the request.
+
 ## Phase 7: Protocols & launcher management (1–2 days)
 
 - `protocols.ts`, pure: `msteams:` → `https://teams.microsoft.com/...`; `mailto:` → Outlook compose deeplink with to/cc/bcc/subject/body. Tested.
@@ -222,7 +232,7 @@ Done (2026-11-29), manual checks and the Teams/Outlook source still open:
 | `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1: ✅ works on KDE Wayland (2026-11-29) |
 | Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5: ✅ yes, count and clear; flag form ignored on Linux. Shimmed anyway for the overlay (2026-11-29) |
 | Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5: open, needs a signed-in check using the dev badge log |
-| Notification click hook | Phase 6 |
+| Notification click hook | Phase 6: preload `Notification` wrapper → IPC → show/focus. ⚠️ manual check open, and service-worker notifications aren't covered |
 | XFCE / COSMIC tray & badge (§3.2, §3.3) | Phase 8 (VM test) |
 | Flatpak D-Bus names for badge (§8), Flathub multi-desktop policy | Phase 9 |
 | PWAsForFirefox tray/badge, ms-wrappers activity (§4) | Docs pass, Phase 8 |
