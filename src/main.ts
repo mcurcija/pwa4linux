@@ -8,10 +8,14 @@ import {
   type AutostartApp,
   type Runtime,
 } from './autostart';
+import { installBadge, preloadArguments, type BadgeController } from './badge/install';
+import { launcherBadge } from './badge/launcher';
+import type { Badge } from './badge/sources';
 import { bootstrap } from './bootstrap';
 import { CliError, parseCli, type CliOptions } from './cli';
 import { ConfigError, loadAppConfig } from './config/load';
 import type { AppConfig } from './config/schema';
+import { desktopId } from './desktop-entry';
 import { rasterIcon } from './icon';
 import { installUrlPolicy } from './policy/install';
 import { allowedDomains } from './policy/url';
@@ -19,7 +23,7 @@ import { createTray } from './tray';
 import { detectTrayHost } from './tray-host';
 import { createMainWindow, showWindow } from './window';
 
-// Per-app identity, single instance, validated config, URL policy, window and tray.
+// Per-app identity, single instance, validated config, URL policy, window, tray and badge.
 
 function fail(message: string): never {
   console.error(`pwa4linux: ${message}`);
@@ -46,9 +50,11 @@ try {
 
 let mainWindow: BrowserWindow | undefined;
 
-/** Dev-only: Ctrl+Shift+B cycles the taskbar badge through 3, 42 and off (Phase 1, step 4). */
+let badge: BadgeController | undefined;
+
+/** Dev-only: Ctrl+Shift+B cycles the badge through 3, 42, the flag and off. */
 function installDevBadgeHotkey(): void {
-  const counts = [3, 42, 0];
+  const badges: Badge[] = [3, 42, 'flag', 0];
   let next = 0;
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -58,13 +64,13 @@ function installDevBadgeHotkey(): void {
         label: 'Dev',
         submenu: [
           {
-            label: 'Cycle badge count',
+            label: 'Cycle badge',
             accelerator: 'CommandOrControl+Shift+B',
             click: () => {
-              const count = counts[next]!;
-              next = (next + 1) % counts.length;
-              const ok = app.setBadgeCount(count);
-              console.log(`pwa4linux: setBadgeCount(${count}) → ${ok}`);
+              const value = badges[next]!;
+              next = (next + 1) % badges.length;
+              console.log(`pwa4linux: dev badge → ${value}`);
+              badge?.set(value);
             },
           },
         ],
@@ -106,6 +112,8 @@ async function ready(): Promise<void> {
     config,
     closeToTray: trayHost && config.tray.closeToTray,
     hidden: trayHost && (config.tray.startInTray || cli.hidden),
+    preload: path.join(__dirname, 'preload.js'),
+    preloadArguments: preloadArguments(config),
   });
   mainWindow = win;
   win.on('closed', () => (mainWindow = undefined));
@@ -123,17 +131,32 @@ async function ready(): Promise<void> {
     console.error(`pwa4linux: could not update autostart: ${(err as Error).message}`);
   }
 
-  if (config.tray.enabled) {
-    createTray({
-      name: config.name,
-      iconFile: rasterIcon(config.icon, path.join(iconsDir, 'default.png'), existsSync),
-      win,
-      autostart: {
-        isEnabled: () => isAutostartEnabled(target.configHome, config.id),
-        set: (enabled) => setAutostart(target.configHome, enabled, target.app, target.runtime),
-      },
-    });
-  }
+  const tray = config.tray.enabled
+    ? createTray({
+        name: config.name,
+        iconFile: rasterIcon(config.icon, path.join(iconsDir, 'default.png'), existsSync),
+        win,
+        autostart: {
+          isEnabled: () => isAutostartEnabled(target.configHome, config.id),
+          set: (enabled) => setAutostart(target.configHome, enabled, target.app, target.runtime),
+        },
+        overlay: config.badge.trayOverlay,
+      })
+    : undefined;
+
+  badge = installBadge(
+    win,
+    config,
+    {
+      launcher: launcherBadge({
+        setBadgeCount: (count) => app.setBadgeCount(count),
+        desktopFile: `${desktopId(config.id)}.desktop`,
+        forceDbus: config.badge.forceDbus,
+      }),
+      tray: tray?.setBadge,
+    },
+    !app.isPackaged,
+  );
 }
 
 function start(): void {

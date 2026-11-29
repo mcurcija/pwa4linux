@@ -117,6 +117,11 @@ const badge = z
     selector: z.string().min(1).optional(),
     /** Draw the count onto the tray icon as well. */
     trayOverlay: z.boolean().default(true),
+    /**
+     * Emit the LauncherEntry D-Bus signal via `gdbus` instead of app.setBadgeCount(), in
+     * case Electron's own signal breaks (§3.3).
+     */
+    forceDbus: z.boolean().default(false),
   })
   .check((ctx) => {
     const b = ctx.value;

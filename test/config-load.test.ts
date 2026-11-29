@@ -61,7 +61,7 @@ describe('defaults', () => {
       permissions: ['notifications'],
       window: { width: 1280, height: 800, minWidth: 800, minHeight: 600, rememberSize: true },
       tray: { enabled: true, closeToTray: true, startInTray: false },
-      badge: { source: 'appBadge', trayOverlay: true },
+      badge: { source: 'appBadge', trayOverlay: true, forceDbus: false },
       protocols: [],
       autostart: false,
     });

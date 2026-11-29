@@ -1,4 +1,6 @@
-import { app, Menu, nativeImage, Tray, type BrowserWindow } from 'electron';
+import { app, Menu, nativeImage, Tray, type BrowserWindow, type NativeImage } from 'electron';
+import { drawBadge } from './badge/overlay';
+import { badgeTooltip, overlayLabel, type Badge } from './badge/sources';
 import { showWindow } from './window';
 
 export interface TrayOptions {
@@ -7,6 +9,33 @@ export interface TrayOptions {
   iconFile: string;
   win: BrowserWindow;
   autostart: { isEnabled(): boolean; set(enabled: boolean): void };
+  /** Draw the badge onto the icon (config `badge.trayOverlay`). The tooltip always shows it. */
+  overlay: boolean;
+}
+
+export interface TrayHandle {
+  setBadge(badge: Badge): void;
+}
+
+/** Size the badged icon is rendered at. SNI hosts scale it down to the panel size. */
+const OVERLAY_SIZE = 64;
+
+/** Badged icons by label. There are only 11 labels ('', '1'…'9', '9+'). */
+function badgedIcons(base: NativeImage): (label: string) => NativeImage {
+  const cache = new Map<string, NativeImage>();
+  const small = base.resize({ width: OVERLAY_SIZE, height: OVERLAY_SIZE, quality: 'best' });
+  return (label) => {
+    let image = cache.get(label);
+    if (image === undefined) {
+      const bitmap = drawBadge(small.toBitmap(), OVERLAY_SIZE, label);
+      image = nativeImage.createFromBitmap(Buffer.from(bitmap), {
+        width: OVERLAY_SIZE,
+        height: OVERLAY_SIZE,
+      });
+      cache.set(label, image);
+    }
+    return image;
+  };
 }
 
 // Referenced from module scope so the Tray isn't garbage-collected, which removes the icon.
@@ -17,7 +46,7 @@ const alive = new Set<Tray>();
  * depends on the SNI host (left click, double click or nothing), so everything the click
  * does is in the menu too.
  */
-export function createTray({ name, iconFile, win, autostart }: TrayOptions): void {
+export function createTray({ name, iconFile, win, autostart, overlay }: TrayOptions): TrayHandle {
   const image = nativeImage.createFromPath(iconFile);
   if (image.isEmpty()) console.warn(`pwa4linux: could not load tray icon ${iconFile}`);
   const t = new Tray(image);
@@ -65,4 +94,15 @@ export function createTray({ name, iconFile, win, autostart }: TrayOptions): voi
   win.on('minimize', rebuild);
   win.on('restore', rebuild);
   rebuild();
+
+  const badged = !overlay || image.isEmpty() ? undefined : badgedIcons(image);
+  return {
+    setBadge(badge) {
+      if (t.isDestroyed()) return;
+      t.setToolTip(badgeTooltip(name, badge));
+      if (badged === undefined) return;
+      const label = overlayLabel(badge);
+      t.setImage(label === null ? image : badged(label));
+    },
+  };
 }
