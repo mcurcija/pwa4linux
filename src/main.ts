@@ -1,36 +1,17 @@
 import { app, BrowserWindow, dialog, Menu } from 'electron';
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { bootstrap } from './bootstrap';
 import { CliError, parseCli } from './cli';
-import { applyDomainOverride } from './config/override';
+import { ConfigError, loadAppConfig } from './config/load';
+import type { AppConfig } from './config/schema';
 import { installUrlPolicy } from './policy/install';
 
-// Phase 1: per-app identity, single instance and a minimal URL policy.
-// Config validation (Phase 2) and the full URL policy (Phase 3) follow.
-
-interface MinimalAppConfig {
-  id: string;
-  name: string;
-  startUrl: string;
-  internalDomains?: string[];
-  authDomains?: string[];
-}
-
-function loadAppConfig(appId: string): MinimalAppConfig {
-  const file = path.join(app.getAppPath(), 'apps', `${appId}.json`);
-  const base = JSON.parse(readFileSync(file, 'utf8')) as MinimalAppConfig;
-
-  // Optional user override, e.g. the organisation's IdP in authDomains (§3.1, §5.3).
-  const userFile = path.join(app.getPath('appData'), 'pwa4linux', `${appId}.json`);
-  if (!existsSync(userFile)) return base;
-  return applyDomainOverride(base, JSON.parse(readFileSync(userFile, 'utf8')), userFile);
-}
+// Per-app identity, single instance, validated config and a minimal URL policy.
+// The full URL policy (Phase 3) and window/tray (Phase 4) follow.
 
 /** Start URL host plus the configured internal and auth domains (§3.1). */
-function allowedDomains(cfg: MinimalAppConfig): string[] {
-  const extra = [...(cfg.internalDomains ?? []), ...(cfg.authDomains ?? [])];
-  return [new URL(cfg.startUrl).hostname, ...extra.filter((d) => typeof d === 'string')];
+function allowedDomains(cfg: AppConfig): string[] {
+  return [new URL(cfg.startUrl).hostname, ...cfg.internalDomains, ...cfg.authDomains];
 }
 
 function fail(message: string): never {
@@ -39,11 +20,18 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-let config: MinimalAppConfig;
+let config: AppConfig;
 try {
-  config = loadAppConfig(parseCli(process.argv).appId);
+  const loaded = loadAppConfig(parseCli(process.argv).appId, {
+    appsDir: path.join(app.getAppPath(), 'apps'),
+    // getPath('appData') is $XDG_CONFIG_HOME or ~/.config, and is usable before ready.
+    userDir: path.join(app.getPath('appData'), 'pwa4linux'),
+  });
+  config = loaded.config;
+  console.log(`pwa4linux: config from ${loaded.sources.join(' + ')}`);
 } catch (err) {
   if (err instanceof CliError) fail(err.message);
+  if (err instanceof ConfigError) fail(`invalid config\n${err.message}`);
   fail(`Could not load app config: ${(err as Error).message}`);
 }
 
@@ -78,8 +66,10 @@ function installDevBadgeHotkey(): void {
 
 function createWindow(): void {
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: config.window.width,
+    height: config.window.height,
+    minWidth: config.window.minWidth,
+    minHeight: config.window.minHeight,
     title: config.name,
     autoHideMenuBar: true,
     webPreferences: {
@@ -113,7 +103,7 @@ function start(): void {
   app.on('window-all-closed', () => app.quit());
 }
 
-if (bootstrap(config.id)) {
+if (bootstrap(config)) {
   start();
 } else {
   // Another instance of this app is running; it gets a second-instance event and focuses.

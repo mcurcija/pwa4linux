@@ -1,4 +1,5 @@
 {
+  "$schema": "./schema.json",
   "id": "badgedemo",
   "name": "Badging API Demo",
   "startUrl": "https://googlechrome.github.io/samples/badging-api/"

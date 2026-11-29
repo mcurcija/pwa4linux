@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "startUrl": {
+      "type": "string",
+      "format": "uri"
+    },
+    "icon": {
+      "type": "string",
+      "minLength": 1
+    },
+    "internalDomains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+      }
+    },
+    "authDomains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+      }
+    },
+    "userAgent": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "stripTokens": {
+          "default": true,
+          "type": "boolean"
+        },
+        "override": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "ar",
+          "automatic-fullscreen",
+          "background-fetch",
+          "background-sync",
+          "captured-surface-control",
+          "clipboard-read",
+          "clipboard-sanitized-write",
+          "display-capture",
+          "fileSystem",
+          "fullscreen",
+          "geolocation",
+          "hid",
+          "idle-detection",
+          "keyboardLock",
+          "local-fonts",
+          "media",
+          "mediaKeySystem",
+          "midi",
+          "midiSysex",
+          "notifications",
+          "persistent-storage",
+          "pointerLock",
+          "screen-wake-lock",
+          "serial",
+          "speaker-selection",
+          "storage-access",
+          "top-level-storage-access",
+          "usb",
+          "window-management"
+        ]
+      }
+    },
+    "window": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "width": {
+          "default": 1280,
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "default": 800,
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 9007199254740991
+        },
+        "minWidth": {
+          "default": 800,
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 9007199254740991
+        },
+        "minHeight": {
+          "default": 600,
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 9007199254740991
+        },
+        "rememberSize": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "tray": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "closeToTray": {
+          "default": true,
+          "type": "boolean"
+        },
+        "startInTray": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "badge": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "source": {
+          "default": "appBadge",
+          "type": "string",
+          "enum": [
+            "none",
+            "title",
+            "appBadge",
+            "dom"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trayOverlay": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "protocols": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9+.-]*$"
+          },
+          "template": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "scheme",
+          "template"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "autostart": {
+      "default": false,
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "startUrl"
+  ],
+  "additionalProperties": false
+}

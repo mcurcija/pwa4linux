@@ -7,7 +7,7 @@ pwa4linux is a generic, config-driven Electron wrapper. Each web app gets its ow
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!WARNING]
-> **Early development.** The project is in Phase 1 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md), the identity spike. Each app gets its own `userData`, single-instance lock and window identity, and links outside the app's domains open in the default browser. The features listed below are planned, not built yet.
+> **Early development.** Phases 1 and 2 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md) are done. Each app gets its own `userData`, single-instance lock and window identity, configs are validated, and links outside the app's domains open in the default browser. Most features listed below are planned, not built yet.
 
 ---
 
@@ -29,7 +29,7 @@ pwa4linux fills that gap. It works for any web app, because each app is just a J
 | Feature | Status |
 |---|---|
 | One shared runtime, one launcher per app (`pwa4linux --app=<id>`) | 🚧 in progress |
-| Separate window identity per app (Wayland `app_id` / X11 `WM_CLASS`) | 📋 planned |
+| Separate window identity per app (Wayland `app_id` / X11 `WM_CLASS`) | ✅ KDE Wayland |
 | External links open in your **default browser** (via `xdg-open` / portal) | 📋 planned |
 | Sign-in and SSO stay inside the app (configurable auth/IdP domains) | 📋 planned |
 | System tray (StatusNotifierItem), close to tray, start in tray | 📋 planned |
@@ -65,6 +65,7 @@ npm start -- --app=pwademo   # test target, no login needed
 | `npm test` | Unit tests (vitest) |
 | `npm run lint` / `npm run typecheck` | ESLint / `tsc --noEmit` |
 | `npm run format` | Prettier |
+| `npm run schema` | Regenerate `apps/schema.json` from the zod schema |
 | `npm run launcher -- install --app=<id>` | Dev only: write `~/.local/share/applications/pwa4linux-<id>.desktop` for this checkout (`uninstall` removes it) |
 | `npm run check` | Lint, format check, typecheck and tests, the same steps CI runs |
 
@@ -77,7 +78,7 @@ flowchart LR
   RT["pwa4linux runtime<br/>(one Electron install)"] --> A["per app: own userData,<br/>single-instance lock, window identity,<br/>tray icon, badge"]
 ```
 
-- Every app is described by a JSON file in [`apps/`](apps/). Users will be able to override any key in `~/.config/pwa4linux/<id>.json`.
+- Every app is described by a JSON file in [`apps/`](apps/), validated against [`apps/schema.json`](apps/schema.json). Users can override any key in `~/.config/pwa4linux/<id>.json`, and set keys for all apps in `~/.config/pwa4linux/defaults.json`.
 - Each app gets its own `userData` directory: separate cookies, storage and single-instance lock.
 - Bundled apps: [`teams`](apps/teams.json), [`outlook`](apps/outlook.json).
 - Test targets that need no account, for the manual checklist:
@@ -85,17 +86,16 @@ flowchart LR
   - [`badgedemo`](apps/badgedemo.json) loads the [Chrome App Badging API sample](https://googlechrome.github.io/samples/badging-api/), which calls `navigator.setAppBadge()`.
   - Manifest features such as `protocol_handlers`, `file_handlers` and `shortcuts` don't take effect in Electron. pwa4linux provides them through its own `.desktop` entries.
 
-A minimal app config today:
+A minimal app config needs only `id`, `name` and `startUrl`; everything else has a default. The full schema (domains, permissions, tray, badge, protocols, …) is in [§5.3 of the analysis](docs/INITIAL_ANALYSIS.md#53-app-config-schema).
 
-```json
-{
-  "id": "teams",
-  "name": "Microsoft Teams",
-  "startUrl": "https://teams.cloud.microsoft/"
-}
+To keep your organisation's sign-in page inside the app, add its host to `authDomains`. The lists are appended to the bundled ones:
+
+```jsonc
+// ~/.config/pwa4linux/defaults.json (all apps) or ~/.config/pwa4linux/teams.json
+{ "authDomains": ["oidc.example.com"] }
 ```
 
-The full planned schema (domains, permissions, tray, badge, protocols, …) is in [§5.3 of the analysis](docs/INITIAL_ANALYSIS.md#53-app-config-schema).
+Errors name the file and key, e.g. `~/.config/pwa4linux/teams.json: tray.closeToTay: unknown key`.
 
 ## Known limitations
 

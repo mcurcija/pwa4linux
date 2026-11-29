@@ -1,7 +1,17 @@
 {
+  "$schema": "./schema.json",
   "id": "teams",
   "name": "Microsoft Teams",
   "startUrl": "https://teams.cloud.microsoft/",
+  "icon": "icons/teams.svg",
   "internalDomains": ["teams.microsoft.com", "teams.cloud.microsoft", "teams.live.com"],
-  "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"]
+  "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"],
+  "permissions": [
+    "notifications",
+    "media",
+    "display-capture",
+    "clipboard-sanitized-write",
+    "fullscreen"
+  ],
+  "badge": { "source": "title", "pattern": "^\\((\\d+)\\)" }
 }

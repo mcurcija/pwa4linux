@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Generic placeholder (chat bubbles), not the Microsoft logo. -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#5b5fc7"/>
+  <path d="M60 64h104a20 20 0 0 1 20 20v56a20 20 0 0 1-20 20h-52l-36 28v-28h-16a20 20 0 0 1-20-20V84a20 20 0 0 1 20-20z" fill="#fff"/>
+  <path d="M196 104h4a16 16 0 0 1 16 16v48a16 16 0 0 1-16 16h-12v24l-30-24h-38a16 16 0 0 1-12-6h44a44 44 0 0 0 44-44z" fill="#c5c7f2"/>
+  <rect x="82" y="96" width="76" height="12" rx="6" fill="#5b5fc7"/>
+  <rect x="82" y="120" width="52" height="12" rx="6" fill="#5b5fc7"/>
+</svg>
