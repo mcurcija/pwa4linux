@@ -48,6 +48,17 @@ describe('renderDesktopEntry', () => {
     expect(text).toContain('Exec="a\\\\\\\\b" %u\n');
   });
 
+  it('omits %u when urlArg is false', () => {
+    const text = renderDesktopEntry({
+      appId: 'x',
+      name: 'X',
+      exec: ['x'],
+      icon: 'i',
+      urlArg: false,
+    });
+    expect(text).toContain('Exec=x\n');
+  });
+
   it('derives the desktop id from the app id', () => {
     expect(desktopId('outlook')).toBe('pwa4linux-outlook');
   });

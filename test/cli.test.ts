@@ -3,15 +3,28 @@ import { CliError, parseCli } from '../src/cli';
 
 describe('parseCli', () => {
   it('parses --app=<id>', () => {
-    expect(parseCli(['electron', '.', '--app=teams'])).toEqual({ appId: 'teams' });
+    expect(parseCli(['electron', '.', '--app=teams'])).toEqual({ appId: 'teams', hidden: false });
   });
 
   it('parses --app <id>', () => {
-    expect(parseCli(['electron', '.', '--app', 'outlook'])).toEqual({ appId: 'outlook' });
+    expect(parseCli(['electron', '.', '--app', 'outlook'])).toEqual({
+      appId: 'outlook',
+      hidden: false,
+    });
   });
 
   it('ignores unrelated arguments such as a protocol URL', () => {
-    expect(parseCli(['pwa4linux', '--app=teams', 'msteams:/l/chat'])).toEqual({ appId: 'teams' });
+    expect(parseCli(['pwa4linux', '--app=teams', 'msteams:/l/chat'])).toEqual({
+      appId: 'teams',
+      hidden: false,
+    });
+  });
+
+  it('parses --hidden', () => {
+    expect(parseCli(['pwa4linux', '--app=teams', '--hidden'])).toEqual({
+      appId: 'teams',
+      hidden: true,
+    });
   });
 
   it('requires --app', () => {

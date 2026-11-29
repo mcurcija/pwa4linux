@@ -9,8 +9,9 @@ export function desktopId(appId: string): string {
 export interface DesktopEntry {
   appId: string;
   name: string;
-  /** Command and arguments, unquoted. A `%u` field code is appended. */
+  /** Command and arguments, unquoted. A `%u` field code is appended unless `urlArg` is false. */
   exec: readonly string[];
+  urlArg?: boolean;
   icon: string;
   comment?: string;
 }
@@ -44,7 +45,8 @@ export function quoteExecArg(arg: string): string {
 
 export function renderDesktopEntry(entry: DesktopEntry): string {
   const id = desktopId(entry.appId);
-  const exec = [...entry.exec.map(quoteExecArg), '%u'].join(' ');
+  const fieldCodes = entry.urlArg === false ? [] : ['%u'];
+  const exec = [...entry.exec.map(quoteExecArg), ...fieldCodes].join(' ');
   const lines = [
     '[Desktop Entry]',
     'Type=Application',
