@@ -11,6 +11,7 @@ Based on `INITIAL_ANALYSIS.md`. Section references (§) point to that document.
 | Runtime | **Electron 45.x** (current stable). Needs ≥ 44 for libunity-free badges and ≥ 38 for native Wayland |
 | Packaging | electron-builder 26.x for AppImage, deb and rpm. Flatpak manifest comes later |
 | Config validation | **zod** schemas, which give TS types and runtime validation in one place. JSON Schema is generated from them for editor support (deviation from §6: zod instead of ajv) |
+| D-Bus | **`gdbus` CLI** (glib2) for the few calls we need, e.g. the SNI host check (Phase 4). No D-Bus library; badges use `app.setBadgeCount()`. Flatpak needs `--talk-name=org.kde.StatusNotifierWatcher` |
 | Tests | **vitest** for pure logic, plus a manual checklist for desktop integration |
 | Lint/format | ESLint (typescript-eslint) + Prettier |
 | Repo | git + GitHub Actions: lint, typecheck and test on every push; AppImage/deb/rpm on tags |
@@ -33,7 +34,10 @@ pwa4linux/
 │   │   ├── url.ts           # PURE: hostMatches, classifyUrl, isSafeExternal
 │   │   └── install.ts       # wires url.ts into web-contents-created
 │   ├── window.ts            # BrowserWindow factory, size persistence, close-to-tray
+│   ├── window-state.ts      # PURE: saved state parsing, bounds restore, Wayland detection
 │   ├── tray.ts              # Tray + context menu
+│   ├── tray-host.ts         # SNI host detection via gdbus (output parser is pure)
+│   ├── icon.ts              # PURE: raster icon for nativeImage
 │   ├── badge/
 │   │   ├── sources.ts       # PURE: title regex parser; appBadge/dom adapters
 │   │   ├── launcher.ts      # app.setBadgeCount + dbus-next fallback
@@ -135,8 +139,15 @@ Done (2026-11-29), manual checks still open:
   - menu items: Show/Hide, Reload, Start at login (toggle), Quit
   - `click` toggles the window, which is host-dependent (§3.2)
 - `startInTray`: create the window hidden.
-- Tray-less fallback: if no SNI host is found, close-to-tray must **not** hide the window, or the user could never get it back. Detect via `org.kde.StatusNotifierWatcher` on the session bus (dbus-next).
+- Tray-less fallback: if no SNI host is found, close-to-tray must **not** hide the window, or the user could never get it back. Detect via `org.kde.StatusNotifierWatcher` on the session bus (`gdbus`, see Decisions).
 - `autostart.ts`: write/remove `~/.config/autostart/pwa4linux-<id>.desktop`.
+
+Done (2026-11-29), manual checks still open:
+- Pure modules: `window-state.ts` (parse/restore/capture, `isWayland`), `tray-host.ts` (gdbus output parser), `icon.ts` (SVG → sibling PNG for `nativeImage`, which can't load SVG), `autostart.ts` (entry rendering and file handling). `window.ts` and `tray.ts` only wire them up.
+- Window state lives in `<userData>/window-state.json`: size and maximized always, position only on X11. Wayland is assumed when `--ozone-platform=wayland`, or with no explicit `x11` when `WAYLAND_DISPLAY` is set or `XDG_SESSION_TYPE=wayland`. The size is clamped to the minimum and to the largest work area; a position is dropped unless 100×50 px of the window stay on some work area. Saved debounced (500 ms) and on close, written atomically.
+- Tray host: `gdbus call … org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierWatcher IsStatusNotifierHostRegistered`, once at startup with a 2 s timeout. Any failure counts as "no tray": close then quits and `startInTray`/`--hidden` are ignored. The tray icon is still created (Electron's XEmbed fallback may work on X11). A host that appears later is not noticed until the next start.
+- Tray menu: Show/Hide (label follows the window), Reload, Start at login (checkbox), Quit. `click` toggles. Apps without an icon use `apps/icons/default.{svg,png}`.
+- Autostart: the entry runs the app with `--hidden` (new CLI flag, starts in the tray). The file is the source of truth: config `autostart: true` creates it once per app (marker `<userData>/autostart-applied`), so switching it off in the tray sticks. An existing entry is rewritten at startup so its Exec follows a moved AppImage or checkout. Exec is `$APPIMAGE`, the packaged binary, or `electron <appPath>` in dev.
 
 ## Phase 5: Badge (1–2 days)
 

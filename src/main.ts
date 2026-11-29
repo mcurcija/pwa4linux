@@ -1,14 +1,25 @@
-import { app, BrowserWindow, dialog, Menu } from 'electron';
+import { app, BrowserWindow, Menu } from 'electron';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
+import {
+  isAutostartEnabled,
+  setAutostart,
+  syncAutostart,
+  type AutostartApp,
+  type Runtime,
+} from './autostart';
 import { bootstrap } from './bootstrap';
-import { CliError, parseCli } from './cli';
+import { CliError, parseCli, type CliOptions } from './cli';
 import { ConfigError, loadAppConfig } from './config/load';
 import type { AppConfig } from './config/schema';
+import { rasterIcon } from './icon';
 import { installUrlPolicy } from './policy/install';
 import { allowedDomains } from './policy/url';
+import { createTray } from './tray';
+import { detectTrayHost } from './tray-host';
+import { createMainWindow, showWindow } from './window';
 
-// Per-app identity, single instance, validated config and the URL policy.
-// Window/tray (Phase 4) follow.
+// Per-app identity, single instance, validated config, URL policy, window and tray.
 
 function fail(message: string): never {
   console.error(`pwa4linux: ${message}`);
@@ -16,9 +27,11 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
+let cli: CliOptions;
 let config: AppConfig;
 try {
-  const loaded = loadAppConfig(parseCli(process.argv).appId, {
+  cli = parseCli(process.argv);
+  const loaded = loadAppConfig(cli.appId, {
     appsDir: path.join(app.getAppPath(), 'apps'),
     // getPath('appData') is $XDG_CONFIG_HOME or ~/.config, and is usable before ready.
     userDir: path.join(app.getPath('appData'), 'pwa4linux'),
@@ -60,41 +73,83 @@ function installDevBadgeHotkey(): void {
   );
 }
 
-function createWindow(): void {
-  const win = new BrowserWindow({
-    width: config.window.width,
-    height: config.window.height,
-    minWidth: config.window.minWidth,
-    minHeight: config.window.minHeight,
-    title: config.name,
-    autoHideMenuBar: true,
-    webPreferences: {
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
+const iconsDir = path.join(app.getAppPath(), 'apps', 'icons');
+
+function autostartTarget(): { configHome: string; app: AutostartApp; runtime: Runtime } {
+  return {
+    // appData is $XDG_CONFIG_HOME or ~/.config, the parent of autostart/.
+    configHome: app.getPath('appData'),
+    app: {
+      appId: config.id,
+      name: config.name,
+      icon: config.icon ?? path.join(iconsDir, 'default.svg'),
     },
+    runtime: {
+      execPath: process.execPath,
+      appPath: app.getAppPath(),
+      isPackaged: app.isPackaged,
+      appImage: process.env.APPIMAGE,
+    },
+  };
+}
+
+async function ready(): Promise<void> {
+  if (!app.isPackaged) installDevBadgeHotkey();
+
+  // Without an SNI host nobody could bring a hidden window back, so never hide (§3.2).
+  const trayHost = config.tray.enabled && (await detectTrayHost());
+  if (config.tray.enabled && !trayHost) {
+    console.warn('pwa4linux: no tray host (StatusNotifierWatcher) found, close will quit');
+  }
+
+  const win = createMainWindow({
+    config,
+    closeToTray: trayHost && config.tray.closeToTray,
+    hidden: trayHost && (config.tray.startInTray || cli.hidden),
   });
   mainWindow = win;
   win.on('closed', () => (mainWindow = undefined));
-  win.loadURL(config.startUrl).catch((err: Error) => {
-    dialog.showErrorBox(config.name, `Failed to load ${config.startUrl}\n\n${err.message}`);
-  });
+
+  const target = autostartTarget();
+  try {
+    syncAutostart(
+      target.configHome,
+      path.join(app.getPath('userData'), 'autostart-applied'),
+      config.autostart,
+      target.app,
+      target.runtime,
+    );
+  } catch (err) {
+    console.error(`pwa4linux: could not update autostart: ${(err as Error).message}`);
+  }
+
+  if (config.tray.enabled) {
+    createTray({
+      name: config.name,
+      iconFile: rasterIcon(config.icon, path.join(iconsDir, 'default.png'), existsSync),
+      win,
+      autostart: {
+        isEnabled: () => isAutostartEnabled(target.configHome, config.id),
+        set: (enabled) => setAutostart(target.configHome, enabled, target.app, target.runtime),
+      },
+    });
+  }
 }
 
 function start(): void {
   installUrlPolicy(allowedDomains(config));
 
   app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+    if (mainWindow) showWindow(mainWindow);
   });
 
-  app.whenReady().then(() => {
-    if (!app.isPackaged) installDevBadgeHotkey();
-    createWindow();
-  });
+  app
+    .whenReady()
+    .then(ready)
+    .catch((err: Error) => {
+      console.error(`pwa4linux: startup failed: ${err.stack ?? err.message}`);
+      app.exit(1);
+    });
 
   app.on('window-all-closed', () => app.quit());
 }
