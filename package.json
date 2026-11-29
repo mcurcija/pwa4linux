@@ -1,6 +1,6 @@
 {
   "name": "pwa4linux",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Turn web apps (PWAs) into proper Linux desktop apps: tray, badges, notifications, default-browser links.",
   "homepage": "https://github.com/mcurcija/pwa4linux",
   "repository": {
