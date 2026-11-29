@@ -52,6 +52,8 @@ Further rules:
 - Teams and Outlook often open `about:blank` popups and navigate them afterwards. Allow the blank popup. If its first navigation goes outside the allow-list, open that URL externally and close the popup.
 - Pass only `http:`, `https:`, `mailto:` and `tel:` to `openExternal`. That function is a known RCE vector (Electron security checklist #15).
 - Organisation IdPs show up in practice: a Teams sign-in with 2FA navigates to `oidc.silverfort.com` (Silverfort), which must stay in the app. Users add it via `authDomains` in `~/.config/pwa4linux/teams.json` (verified 2026-11-29: without it the IdP page opened in the external browser).
+- `blob:` URLs are opened by file previews. One whose origin is internal stays in the app; the default browser could not open it anyway. All other blobs are blocked.
+- Close a forwarding popup only if it was opened blank (tracked via `did-create-window`), never because some window's URL happens to be empty: the main window must not be closed by the policy.
 - Do **not** guard `will-redirect` by default. Server-side SSO redirects to an organisation's own identity provider (Okta, ADFS, …) would break. Let users add such IdP domains in config instead.
 
 ```js
