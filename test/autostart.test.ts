@@ -6,6 +6,7 @@ import {
   autostartFile,
   isAutostartEnabled,
   launchCommand,
+  launchPathProblem,
   renderAutostartEntry,
   setAutostart,
   syncAutostart,
@@ -41,6 +42,37 @@ describe('launchCommand', () => {
   it('prefers the AppImage over its temporary mount', () => {
     const runtime = { ...dev, isPackaged: true, appImage: '/home/me/pwa4linux.AppImage' };
     expect(launchCommand(runtime, 'teams')).toEqual(['/home/me/pwa4linux.AppImage', '--app=teams']);
+  });
+});
+
+describe('launchPathProblem', () => {
+  const packaged = { ...dev, execPath: '/tmp/.mount_pwa4liXYZ/pwa4linux', isPackaged: true };
+
+  it('accepts an AppImage in a stable place', () => {
+    const runtime = { ...packaged, appImage: '/home/me/Applications/pwa4linux.AppImage' };
+    expect(launchPathProblem(runtime, ['/home/me/tmp'])).toBeUndefined();
+  });
+
+  it('flags an AppImage in a temp dir', () => {
+    for (const appImage of ['/tmp/a.AppImage', '/run/user/1000/a.AppImage', '/scratch/x/a']) {
+      const problem = launchPathProblem({ ...packaged, appImage }, ['/scratch']);
+      expect(problem).toMatch(/temporary directory/);
+    }
+  });
+
+  it('does not treat a sibling with the same prefix as inside', () => {
+    expect(launchPathProblem({ ...packaged, appImage: '/tmpfoo/a.AppImage' })).toBeUndefined();
+  });
+
+  it('flags a packaged run from an AppImage mount without $APPIMAGE', () => {
+    expect(launchPathProblem(packaged)).toMatch(/AppImage mount/);
+  });
+
+  it('accepts the deb/rpm install and dev runs', () => {
+    expect(launchPathProblem({ ...packaged, execPath: '/opt/pwa4linux/pwa4linux' })).toBe(
+      undefined,
+    );
+    expect(launchPathProblem(dev)).toBeUndefined();
   });
 });
 

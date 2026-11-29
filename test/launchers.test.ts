@@ -3,11 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  hasThemedIcon,
   installLauncher,
   isLauncherInstalled,
   launcherFile,
   squarePngSize,
+  systemDataDirs,
+  systemLauncher,
   uninstallLauncher,
+  userDataHome,
 } from '../src/launchers';
 
 const repoIcons = path.resolve(__dirname, '..', 'apps', 'icons');
@@ -80,5 +84,31 @@ describe('uninstallLauncher', () => {
     expect(existsSync(launcherFile(dataHome, 'outlook'))).toBe(false);
     expect(isLauncherInstalled(dataHome, 'teams')).toBe(true);
     expect(uninstallLauncher(dataHome, 'outlook')).toEqual([]);
+  });
+});
+
+describe('data dirs', () => {
+  it('reads $XDG_DATA_HOME and $XDG_DATA_DIRS with the spec defaults', () => {
+    expect(userDataHome({}, '/home/me')).toBe('/home/me/.local/share');
+    expect(userDataHome({ XDG_DATA_HOME: 'rel' }, '/home/me')).toBe('/home/me/.local/share');
+    expect(userDataHome({ XDG_DATA_HOME: '/d' }, '/home/me')).toBe('/d');
+    expect(systemDataDirs({})).toEqual(['/usr/local/share', '/usr/share']);
+    expect(systemDataDirs({ XDG_DATA_DIRS: '/a::rel:/b' })).toEqual(['/a', '/b']);
+  });
+
+  it('finds a system launcher and a themed icon', () => {
+    const app = {
+      appId: 'teams',
+      name: 'Teams',
+      icon: path.join(repoIcons, 'teams.svg'),
+      schemes: [],
+    };
+    const other = path.join(dataHome, 'other');
+    expect(systemLauncher([other, dataHome], 'teams')).toBeUndefined();
+    expect(hasThemedIcon([other, dataHome], 'teams')).toBe(false);
+    installLauncher(dataHome, app, runtime);
+    expect(systemLauncher([other, dataHome], 'teams')).toBe(launcherFile(dataHome, 'teams'));
+    expect(hasThemedIcon([other, dataHome], 'teams')).toBe(true);
+    expect(hasThemedIcon([other, dataHome], 'outlook')).toBe(false);
   });
 });

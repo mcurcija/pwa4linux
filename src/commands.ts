@@ -3,17 +3,18 @@
 // is tested against temp dirs with a fake runner.
 
 import { existsSync, readdirSync } from 'node:fs';
-import path from 'node:path';
-import { setAutostart, isAutostartEnabled, type Runtime } from './autostart';
+import { isAutostartEnabled, launchPathProblem, setAutostart, type Runtime } from './autostart';
 import { USAGE, type Command } from './cli';
 import { listBundledApps, loadAppConfig } from './config/load';
 import { APP_ID, type AppConfig } from './config/schema';
 import { desktopId } from './desktop-entry';
 import {
+  appIcon,
   applicationsDir,
   iconThemeDir,
   installLauncher,
   isLauncherInstalled,
+  systemLauncher,
   uninstallLauncher,
 } from './launchers';
 
@@ -31,6 +32,10 @@ export interface CommandContext {
   configHome: string;
   /** $XDG_DATA_HOME or ~/.local/share */
   dataHome: string;
+  /** $XDG_DATA_DIRS, where the deb/rpm launchers live (/usr/share/applications). */
+  dataDirs: readonly string[];
+  /** os.tmpdir() and the like: an AppImage there makes launchers that break later. */
+  tmpDirs: readonly string[];
   runtime: Runtime;
   /** Runs an external tool; never throws, a missing tool is `ok: false`. */
   run: (command: string, args: string[]) => Promise<RunResult>;
@@ -40,10 +45,6 @@ export interface CommandContext {
 
 function load(id: string, ctx: CommandContext): AppConfig {
   return loadAppConfig(id, { appsDir: ctx.appsDir, userDir: ctx.userDir }).config;
-}
-
-function iconOf(config: AppConfig, ctx: CommandContext): string {
-  return config.icon ?? path.join(ctx.appsDir, 'icons', 'default.svg');
 }
 
 /** Launchers that point at a pwa4linux app, by the file name `pwa4linux-<id>.desktop`. */
@@ -77,6 +78,8 @@ async function install(apps: string[] | 'all', ctx: CommandContext): Promise<num
       failed++;
     }
   }
+  const problem = launchPathProblem(ctx.runtime, ctx.tmpDirs);
+  if (problem !== undefined) ctx.err(`warning: ${problem}`);
   if (apps === 'all') {
     const demos = configs.filter((c) => c.demo).map((c) => c.id);
     if (demos.length > 0) ctx.out(`Skipping demo apps: ${demos.join(', ')}`);
@@ -89,13 +92,17 @@ async function install(apps: string[] | 'all', ctx: CommandContext): Promise<num
         {
           appId: config.id,
           name: config.name,
-          icon: iconOf(config, ctx),
+          icon: appIcon(config.icon, ctx.appsDir),
           schemes: config.protocols.map((p) => p.scheme),
         },
         ctx.runtime,
       );
       const schemes = config.protocols.map((p) => `${p.scheme}:`).join(' ');
       ctx.out(`Installed ${config.id}: ${desktopFile}${schemes ? ` (handles ${schemes})` : ''}`);
+      const system = systemLauncher(ctx.dataDirs, config.id);
+      if (system !== undefined) {
+        ctx.out(`  It replaces the package's launcher ${system} for you; uninstall restores it.`);
+      }
     } catch (err) {
       ctx.err(`${config.id}: ${(err as Error).message}`);
       failed++;
@@ -115,9 +122,15 @@ async function uninstall(apps: string[] | 'all', ctx: CommandContext): Promise<n
       setAutostart(ctx.configHome, false, { appId: id, name: id, icon: '' }, ctx.runtime);
       removed.push('autostart entry');
     }
-    ctx.out(
-      removed.length > 0 ? `Removed ${id}: ${removed.length} file(s)` : `${id}: not installed`,
-    );
+    const system = systemLauncher(ctx.dataDirs, id);
+    if (removed.length > 0) {
+      ctx.out(`Removed ${id}: ${removed.length} file(s)`);
+      if (system !== undefined) ctx.out(`  The package's launcher ${system} applies again.`);
+    } else if (system !== undefined) {
+      ctx.out(`${id}: installed by the system package (${system}), not by pwa4linux install`);
+    } else {
+      ctx.out(`${id}: not installed`);
+    }
   }
   await refreshCaches(ctx);
   return 0;
@@ -142,8 +155,12 @@ async function list(ctx: CommandContext): Promise<number> {
       ctx.out(`${id}  (invalid config: ${(err as Error).message.split('\n')[0]})`);
       continue;
     }
+    const user = isLauncherInstalled(ctx.dataHome, id);
+    const system = systemLauncher(ctx.dataDirs, id) !== undefined;
     const flags = [
-      isLauncherInstalled(ctx.dataHome, id) ? 'installed' : 'not installed',
+      ...(user ? ['installed'] : []),
+      ...(system ? ['system'] : []),
+      ...(user || system ? [] : ['not installed']),
       ...(config.demo ? ['demo'] : []),
       ...(isAutostartEnabled(ctx.configHome, id) ? ['autostart'] : []),
     ];
@@ -166,7 +183,7 @@ async function setDefault(appId: string, scheme: string, ctx: CommandContext): P
     ctx.err(`${appId} does not handle ${scheme}: links (configured: ${known})`);
     return 1;
   }
-  if (!isLauncherInstalled(ctx.dataHome, appId)) {
+  if (!isLauncherInstalled(ctx.dataHome, appId) && !systemLauncher(ctx.dataDirs, appId)) {
     ctx.err(`${appId} has no launcher yet, run: pwa4linux install ${appId}`);
     return 1;
   }

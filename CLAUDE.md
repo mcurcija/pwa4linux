@@ -21,6 +21,7 @@ npm test                       # vitest run
 npx vitest run test/cli.test.ts          # a single file
 npx vitest run -t 'parses --app'         # tests matching a name
 npm run check                  # lint + format:check + typecheck + test (what CI runs)
+npm run dist                   # AppImage, deb, rpm into release/ (needs the Electron download)
 ```
 
 CI (`.github/workflows/ci.yml`) runs on Node 24 and installs with `ELECTRON_SKIP_BINARY_DOWNLOAD=1`. Tests and the build must therefore never need the Electron binary.

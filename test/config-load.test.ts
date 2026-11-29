@@ -253,3 +253,14 @@ describe('bundled configs', () => {
     }
   });
 });
+
+describe('without a user dir', () => {
+  it('loads only the bundled config, as packaging does', () => {
+    write(userDir, 'defaults.json', { authDomains: ['idp.example.com'] });
+    write(userDir, 'demo.json', { name: 'Mine' });
+    const { config, sources } = loadAppConfig('demo', { appsDir, userDir: undefined });
+    expect(sources).toEqual(['apps/demo.json']);
+    expect(config.authDomains).not.toContain('idp.example.com');
+    expect(config.name).not.toBe('Mine');
+  });
+});

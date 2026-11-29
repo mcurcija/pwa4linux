@@ -395,6 +395,9 @@ Users can override any key in `~/.config/pwa4linux/<id>.json`. The usual reason 
 ## 8. Packaging
 
 - **AppImage / deb / rpm** via electron-builder for early adopters. The deb/rpm install the runtime plus the launchers for the bundled apps.
+  - Implemented in Phase 8: the launchers are generated at build time and shipped as package-owned files in `/usr/share/applications` and `/usr/share/icons/hicolor`, rather than copied by an after-install script. The AppImage writes them per user with `pwa4linux.AppImage install --all`, pointing at `$APPIMAGE`.
+  - The runtime's own `pwa4linux.desktop` (from electron-builder) must not have `StartupWMClass=pwa4linux`. Packaged windows have the resource name `pwa4linux`, and Plasma's task manager falls back to matching `StartupWMClass` against it, so every app was grouped under the runtime entry. It is `pwa4linux-runtime` now. ✅ Verified 2026-11-29 with the rpm on KDE Plasma Wayland: separate icons and pins.
+  - ⚠️ Ubuntu ≥ 24.04 restricts unprivileged user namespaces through AppArmor, so Electron AppImages fail to start their sandbox there. The deb installs electron-builder's AppArmor profile. Verify both on an Ubuntu VM.
 - **Flatpak / Flathub**: Flathub builds from a **flatpak-builder manifest from source**, with npm dependencies vendored offline through `flatpak-node-generator`. It doesn't accept electron-builder's flatpak output. Base it on `org.electronjs.Electron2.BaseApp` and the current Freedesktop runtime (**25.08**).
 
 ```yaml

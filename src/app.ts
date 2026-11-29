@@ -17,6 +17,7 @@ import { ConfigError, loadAppConfig } from './config/load';
 import type { AppConfig } from './config/schema';
 import { desktopId } from './desktop-entry';
 import { rasterIcon } from './icon';
+import { appIcon, hasThemedIcon, systemDataDirs, userDataHome } from './launchers';
 import { installNotificationClicks } from './notifications';
 import { installPermissions } from './permissions';
 import { installUrlPolicy } from './policy/install';
@@ -112,7 +113,8 @@ function installDevBadgeHotkey(): void {
   );
 }
 
-const iconsDir = path.join(app.getAppPath(), 'apps', 'icons');
+const appsDir = path.join(app.getAppPath(), 'apps');
+const iconsDir = path.join(appsDir, 'icons');
 
 function autostartTarget(): { configHome: string; app: AutostartApp; runtime: Runtime } {
   return {
@@ -121,7 +123,13 @@ function autostartTarget(): { configHome: string; app: AutostartApp; runtime: Ru
     app: {
       appId: config.id,
       name: config.name,
-      icon: config.icon ?? path.join(iconsDir, 'default.svg'),
+      // The themed name survives a moved AppImage; a path into its mount would not.
+      icon: hasThemedIcon(
+        [userDataHome(process.env, app.getPath('home')), ...systemDataDirs(process.env)],
+        config.id,
+      )
+        ? desktopId(config.id)
+        : appIcon(config.icon, appsDir),
     },
     runtime: {
       execPath: process.execPath,

@@ -5,7 +5,8 @@
 //   <dataHome>/icons/hicolor/scalable/apps/pwa4linux-<id>.svg
 //   <dataHome>/icons/hicolor/<n>x<n>/apps/pwa4linux-<id>.png
 //
-// dataHome is $XDG_DATA_HOME or ~/.local/share.
+// dataHome is $XDG_DATA_HOME or ~/.local/share. The deb/rpm packages ship the same layout
+// under /usr/share (system-files.ts); those launchers are found through $XDG_DATA_DIRS.
 
 import {
   copyFileSync,
@@ -39,6 +40,28 @@ export function applicationsDir(dataHome: string): string {
 
 export function launcherFile(dataHome: string, appId: string): string {
   return path.join(applicationsDir(dataHome), `${desktopId(appId)}.desktop`);
+}
+
+/** $XDG_DATA_HOME, or ~/.local/share. */
+export function userDataHome(env: NodeJS.ProcessEnv, homeDir: string): string {
+  const dir = env.XDG_DATA_HOME;
+  return dir && path.isAbsolute(dir) ? dir : path.join(homeDir, '.local', 'share');
+}
+
+/** $XDG_DATA_DIRS as a list, with the spec's default `/usr/local/share:/usr/share`. */
+export function systemDataDirs(env: NodeJS.ProcessEnv): string[] {
+  const dirs = (env.XDG_DATA_DIRS ?? '').split(':').filter((d) => path.isAbsolute(d));
+  return dirs.length > 0 ? dirs : ['/usr/local/share', '/usr/share'];
+}
+
+/** The first system-wide launcher for the app (e.g. from the rpm), if any. */
+export function systemLauncher(dataDirs: readonly string[], appId: string): string | undefined {
+  return dataDirs.map((dir) => launcherFile(dir, appId)).find((file) => existsSync(file));
+}
+
+/** The app's icon, or the bundled default for apps without one. */
+export function appIcon(icon: string | undefined, appsDir: string): string {
+  return icon ?? path.join(appsDir, 'icons', 'default.svg');
 }
 
 export function iconThemeDir(dataHome: string): string {
@@ -119,6 +142,26 @@ export function installLauncher(
   return { desktopFile, icons };
 }
 
+/** Installed hicolor icon files of the app under one data dir (any size). */
+function installedIcons(dataDir: string, appId: string): string[] {
+  const theme = iconThemeDir(dataDir);
+  if (!existsSync(theme)) return [];
+  return readdirSync(theme).flatMap((size) =>
+    ['svg', 'png']
+      .map((ext) => path.join(theme, size, 'apps', `${desktopId(appId)}.${ext}`))
+      .filter((file) => existsSync(file)),
+  );
+}
+
+/**
+ * True when `pwa4linux install` or the package put the app's icon into a hicolor theme, so
+ * other entries can name it (`Icon=pwa4linux-<id>`) instead of a path into the runtime,
+ * which for an AppImage is a mount that only exists while it runs.
+ */
+export function hasThemedIcon(dataDirs: readonly string[], appId: string): boolean {
+  return dataDirs.some((dir) => installedIcons(dir, appId).length > 0);
+}
+
 /** Removes the launcher and every installed icon size. Returns the removed files. */
 export function uninstallLauncher(dataHome: string, appId: string): string[] {
   const removed: string[] = [];
@@ -128,13 +171,6 @@ export function uninstallLauncher(dataHome: string, appId: string): string[] {
     removed.push(file);
   };
   remove(launcherFile(dataHome, appId));
-  const theme = iconThemeDir(dataHome);
-  if (existsSync(theme)) {
-    for (const size of readdirSync(theme)) {
-      for (const ext of ['svg', 'png']) {
-        remove(path.join(theme, size, 'apps', `${desktopId(appId)}.${ext}`));
-      }
-    }
-  }
+  installedIcons(dataHome, appId).forEach(remove);
   return removed;
 }

@@ -2,6 +2,14 @@
   "name": "pwa4linux",
   "version": "0.0.1",
   "description": "Turn web apps (PWAs) into proper Linux desktop apps: tray, badges, notifications, default-browser links.",
+  "homepage": "https://github.com/mcurcija/pwa4linux",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mcurcija/pwa4linux.git"
+  },
+  "author": {
+    "name": "Mario Curcija"
+  },
   "license": "MIT",
   "private": true,
   "main": "dist/main.js",
@@ -9,7 +17,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -18,7 +26,10 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
-    "schema": "npm run build && node dist/config/gen-schema.js"
+    "schema": "npm run build && node dist/config/gen-schema.js",
+    "system-files": "npm run build && node dist/gen-system-files.js",
+    "dist": "npm run system-files && electron-builder --config packaging/electron-builder.config.ts --linux",
+    "dist:dir": "npm run system-files && electron-builder --config packaging/electron-builder.config.ts --linux dir"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
