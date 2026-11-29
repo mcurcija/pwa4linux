@@ -228,6 +228,17 @@ Done (2026-11-29). Manual: `install --all` ✅ and `mailto:` → Outlook compose
 
 **Done when**: a fresh Fedora VM installs the rpm, runs Teams and Outlook from the app menu, and the full manual checklist passes.
 
+Built (2026-11-29). Still open: the rpm on a fresh Fedora VM, the deb on Ubuntu and the rest of `docs/manual-tests.md`. Locally the AppImage builds and `install --all` from it works. The deb/rpm step needs `libxcrypt-compat` on Fedora (electron-builder's bundled fpm) and runs on Ubuntu in CI.
+- `packaging/electron-builder.config.ts` (TypeScript, loaded by electron-builder through jiti): AppImage, deb, rpm; `productName` and `executableName` `pwa4linux`, so the runtime lives at `/opt/pwa4linux/pwa4linux`. `npm run dist` builds all three into `release/`, `npm run dist:dir` only the unpacked tree.
+- No asar: icon and config paths go to programs outside Electron (tray host, launchers), which can't read an archive.
+- Deviation: the deb/rpm don't copy the launchers in an after-install script. `npm run system-files` (`system-files.ts`) writes them at build time into `build/linux/share`, through the same `installLauncher` as `pwa4linux install` with `Exec=/opt/pwa4linux/pwa4linux --app=<id> %u`, and the packages map that directory to `/usr/share` via fpm. The package manager then owns the files, so removal cleans up, and electron-builder's default scripts (the `/usr/bin` link, `chrome-sandbox`, the AppArmor profile, `update-desktop-database`) stay in place. The icon cache is refreshed by the distributions' hicolor triggers. Demo apps and the builder's own `~/.config/pwa4linux` overrides are left out (`loadAppConfig` with no `userDir`).
+- The runtime's own `pwa4linux.desktop` gets `NoDisplay=true`; it would only print the missing `--app` error.
+- CLI: `list` marks package launchers `[system]` (found through `$XDG_DATA_DIRS`), `set-default` accepts them, `install` notes that a user launcher shadows one, and `uninstall` leaves them alone.
+- AppImage: launchers run `$APPIMAGE`. `install` warns (and installs anyway) when it sits in `/tmp`, `/var/tmp`, `/dev/shm`, `/run/user` or `os.tmpdir()`, or when a packaged run comes from an AppImage mount without `$APPIMAGE`. The file name carries no version (`pwa4linux-x86_64.AppImage`), so replacing it updates the launchers' target. Autostart entries now use the themed icon name when one is installed, instead of a path into the AppImage mount.
+- `npm run build` empties `dist/` first, so files from deleted sources (e.g. `dev-launcher.js`) don't get packaged.
+- `.github/workflows/release.yml`: on a `v*` tag that matches `package.json`, run the checks, `npm run dist`, and create a GitHub release with the three packages and `SHA256SUMS`.
+- README: install steps per format, GNOME extensions, portal/PipeWire, sign-in limitations, the Ubuntu 24.04 AppImage/AppArmor issue and building releases. The manual checklist is now `docs/manual-tests.md`, with package checks added.
+
 ## Phase 9: Later
 
 - Flatpak manifest (flatpak-builder, `flatpak-node-generator`, Electron2 BaseApp, 25.08) and the Flathub policy question for multiple `.desktop` exports (§8).
@@ -248,11 +259,13 @@ Done (2026-11-29). Manual: `install --all` ✅ and `mailto:` → Outlook compose
 | Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5: ✅ yes, count and clear; flag form ignored on Linux. Shimmed anyway for the overlay (2026-11-29) |
 | Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5: open, needs a signed-in check using the dev badge log |
 | Notification click hook | Phase 6: preload `Notification` wrapper → IPC → show/focus. ⚠️ manual check open, and service-worker notifications aren't covered |
-| XFCE / COSMIC tray & badge (§3.2, §3.3) | Phase 8 (VM test) |
+| XFCE / COSMIC tray & badge (§3.2, §3.3) | Phase 8: open, VM test with the packages |
 | Flatpak D-Bus names for badge (§8), Flathub multi-desktop policy | Phase 9 |
-| PWAsForFirefox tray/badge, ms-wrappers activity (§4) | Docs pass, Phase 8 |
+| PWAsForFirefox tray/badge, ms-wrappers activity (§4) | Docs pass: open, not covered by the Phase 8 README |
 
 ## Manual Test Checklist (`docs/manual-tests.md`, run per release)
+
+The maintained copy, with the package checks, is `docs/manual-tests.md`.
 
 KDE Wayland (required), GNOME + extensions, X11 session. Before testing with real accounts, run `--app=pwademo` and `--app=badgedemo`. They cover window identity, badge, notifications and external links without a login.
 

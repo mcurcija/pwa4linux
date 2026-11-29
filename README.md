@@ -7,7 +7,7 @@ pwa4linux is a generic, config-driven Electron wrapper. Each web app gets its ow
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!WARNING]
-> **Early development.** Phases 1–7 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md) are built: per-app identity, config, URL policy, tray, badge, permissions, screen sharing, protocol links and launcher management. Several still await their manual desktop checks, and there are no packages yet (Phase 8).
+> **Early development.** Phases 1–8 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md) are built: per-app identity, config, URL policy, tray, badge, permissions, screen sharing, protocol links, launcher management and packages. Several features still await their manual desktop checks ([checklist](docs/manual-tests.md)).
 
 ---
 
@@ -39,8 +39,60 @@ pwa4linux fills that gap. It works for any web app, because each app is just a J
 | Protocol handlers (`msteams:`, `mailto:`), opt-in default handler | 🧪 built, manual check open |
 | Autostart | 🧪 built, manual check open |
 | Native Wayland (Electron ≥ 38 default) | ✅ via Electron |
-| Packages: AppImage, deb, rpm, then Flatpak | 📋 planned |
+| Packages: AppImage, deb, rpm | 🧪 built, manual check open |
+| Flatpak | 📋 planned |
 | `pwa4linux add <url>`: build a config from a site's web app manifest | 💭 later |
+
+## Install
+
+Packages are attached to each [GitHub release](https://github.com/mcurcija/pwa4linux/releases). All of them contain the same runtime and the bundled app configs (Teams, Outlook).
+
+### Fedora, openSUSE (rpm) and Debian, Ubuntu (deb)
+
+```sh
+sudo dnf install ./pwa4linux-*.x86_64.rpm     # Fedora
+sudo apt install ./pwa4linux_*_amd64.deb      # Debian, Ubuntu
+```
+
+The package installs the runtime to `/opt/pwa4linux`, a `pwa4linux` command, and launchers for Teams and Outlook in `/usr/share/applications`. They appear in the app menu right away, and removing the package removes them. You don't need `pwa4linux install`. If you run it anyway, your own launcher in `~/.local/share/applications` takes precedence until you `pwa4linux uninstall` it.
+
+### AppImage
+
+The AppImage needs no root. Launchers point at the AppImage file itself, so put it somewhere it will stay first:
+
+```sh
+mkdir -p ~/Applications
+mv ~/Downloads/pwa4linux-x86_64.AppImage ~/Applications/
+chmod +x ~/Applications/pwa4linux-x86_64.AppImage
+~/Applications/pwa4linux-x86_64.AppImage install --all
+```
+
+`install` warns if the AppImage is in a temporary directory. To update, replace the file under the same name. If you move it, run `install --all` again. `uninstall --all` removes the launchers.
+
+On **Ubuntu 24.04 and later**, AppArmor blocks the unprivileged user namespaces that Chromium's sandbox needs. AppImages then fail to start with a sandbox error. Use the deb there, because it installs an AppArmor profile. If the AppImage complains about FUSE, install `libfuse2` (`libfuse2t64` on Ubuntu 24.04) or `fuse-libs` (Fedora).
+
+### After installing
+
+```sh
+pwa4linux list                         # apps, launchers, link handlers
+pwa4linux set-default-mailto outlook   # opt-in: mailto: links open Outlook compose
+```
+
+On first start, each app asks you to sign in once. Its session is kept in `~/.config/pwa4linux/<id>`.
+
+### Desktop requirements
+
+- **KDE Plasma** works out of the box: tray, taskbar badges, screen sharing.
+- **GNOME** needs extensions for two features:
+  - Tray icon: [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/). Ubuntu ships it as *Ubuntu AppIndicators*. Without a tray, closing the window quits the app instead of hiding it.
+  - Taskbar badges: [Dash to Dock](https://extensions.gnome.org/extension/307/dash-to-dock/) or [Dash to Panel](https://extensions.gnome.org/extension/1160/dash-to-panel/). The stock dash shows no badges, but the tray icon overlay still does.
+- **Screen sharing** on Wayland goes through `xdg-desktop-portal` with the backend for your desktop (`xdg-desktop-portal-kde`, `-gnome` or `-wlr`) and PipeWire. Fedora, Ubuntu and most current distributions install these by default. The portal shows its own dialog to pick a screen or window. On X11, pwa4linux shows its own picker.
+
+### Sign-in limitations
+
+- **FIDO2 security keys and passkeys** don't work: Electron has no WebAuthn UI on Linux. Use an authenticator app, MFA push or a one-time code instead.
+- **Conditional Access with "compliant device" or Intune policies** needs the Microsoft Identity Broker, which pwa4linux doesn't integrate. If your tenant requires it, sign-in is blocked. Password, MFA and TOTP sign-in work.
+- **Your organisation's own sign-in page** (an IdP such as Okta, ADFS or Silverfort) opens in your browser unless it is listed in `authDomains`, which breaks sign-in. See [How it works](#how-it-works) for adding it.
 
 ## Getting started (development)
 
@@ -68,6 +120,13 @@ npm start -- --app=pwademo   # test target, no login needed
 | `npm run schema` | Regenerate `apps/schema.json` from the zod schema |
 | `npm start -- install <id>…` | Add launchers for this checkout to `~/.local/share/applications` (also `uninstall`, `list`, `set-default`; `npm start -- --help`) |
 | `npm run check` | Lint, format check, typecheck and tests, the same steps CI runs |
+| `npm run dist` | Build the AppImage, deb and rpm into `release/` (`npm run dist:dir` for an unpacked tree only) |
+
+### Packages and releases
+
+`npm run dist` runs electron-builder with [`packaging/electron-builder.config.ts`](packaging/electron-builder.config.ts). Before that, `npm run system-files` writes the Teams and Outlook launchers into `build/linux/share`, which the deb and rpm install to `/usr/share`. The rpm target needs `rpmbuild` (`rpm-build` on Fedora, `rpm` on Ubuntu). On Fedora, electron-builder's bundled fpm also needs `libxcrypt-compat`.
+
+Releases come from [`.github/workflows/release.yml`](.github/workflows/release.yml). Set `version` in `package.json`, commit, then push a matching tag (`git tag v0.1.0 && git push origin v0.1.0`). The workflow runs the checks, builds the packages and attaches them to a new GitHub release with a `SHA256SUMS` file.
 
 ## How it works
 
@@ -109,14 +168,15 @@ Errors name the file and key, e.g. `~/.config/pwa4linux/teams.json: tray.closeTo
 
 ## Known limitations
 
-These follow from Electron and the Linux desktop. The README for the first release will document each workaround.
+These follow from Electron and the Linux desktop. The workarounds are under [Install](#install).
 
-- **FIDO2 security keys and passkeys** don't work in Electron on Linux. Use an authenticator app or MFA push instead.
-- **Conditional Access / Intune "compliant device"** policies need the Microsoft Identity Broker. Tenants that require it will block a plain wrapper.
+- **FIDO2 security keys and passkeys** don't work. See [Sign-in limitations](#sign-in-limitations).
+- **Conditional Access / Intune "compliant device"** policies need the Microsoft Identity Broker. Tenants that require it block sign-in.
 - **Tray on stock GNOME** (Fedora, Arch, upstream) needs the *AppIndicator and KStatusNotifierItem Support* extension. Ubuntu ships it by default.
 - **Badges on the stock GNOME dash** don't show. Use Dash-to-Dock or Dash-to-Panel, or rely on the tray icon overlay.
 - **Window position** isn't restored on Wayland, because the compositor decides placement. Window size is restored.
 - **Screen sharing** needs `xdg-desktop-portal` (with the `-gnome`, `-kde` or `-wlr` backend) and PipeWire.
+- **AppImage on Ubuntu ≥ 24.04** doesn't start because of AppArmor's user namespace restriction. Use the deb.
 
 ## Related projects
 
@@ -130,6 +190,7 @@ The [analysis](docs/INITIAL_ANALYSIS.md#4-existing-projects) has a full comparis
 
 - [Initial analysis & architecture](docs/INITIAL_ANALYSIS.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [Manual test checklist](docs/manual-tests.md), run before each release
 
 ## Contributing
 

@@ -2,10 +2,12 @@
 
 import { app } from 'electron';
 import { execFile } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { runApp } from './app';
 import { CliError, parseCommand, userArgs, type Command } from './cli';
 import { runCommand, type RunResult } from './commands';
+import { systemDataDirs, userDataHome } from './launchers';
 
 function run(command: string, args: string[]): Promise<RunResult> {
   return new Promise((resolve) => {
@@ -18,12 +20,14 @@ function run(command: string, args: string[]): Promise<RunResult> {
 /** Runs a subcommand without windows, single-instance lock or per-app userData. */
 function runSubcommand(command: Command): void {
   const configHome = app.getPath('appData'); // $XDG_CONFIG_HOME or ~/.config
-  const dataHome = process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share');
+  const dataHome = userDataHome(process.env, app.getPath('home'));
   runCommand(command, {
     appsDir: path.join(app.getAppPath(), 'apps'),
     userDir: path.join(configHome, 'pwa4linux'),
     configHome,
     dataHome,
+    dataDirs: systemDataDirs(process.env),
+    tmpDirs: [os.tmpdir(), ...(process.env.TMPDIR ? [process.env.TMPDIR] : [])],
     runtime: {
       execPath: process.execPath,
       appPath: app.getAppPath(),

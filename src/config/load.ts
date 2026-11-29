@@ -29,8 +29,11 @@ export class ConfigError extends Error {}
 export interface LoadOptions {
   /** Directory with the bundled configs (`apps/` in the repo). */
   appsDir: string;
-  /** User config directory, normally ~/.config/pwa4linux. */
-  userDir: string;
+  /**
+   * User config directory, normally ~/.config/pwa4linux. Undefined loads only the bundled
+   * config, as packaging does: the builder's own overrides must not end up in a package.
+   */
+  userDir: string | undefined;
   /** Used to shorten user paths to `~/…` in messages. Defaults to os.homedir(). */
   homeDir?: string;
 }
@@ -172,8 +175,9 @@ export function loadAppConfig(appId: string, options: LoadOptions): LoadedConfig
   }
   const layers: Layer[] = [readLayer(bundledFile, `apps/${appId}.json`)];
 
-  const defaultsFile = path.join(options.userDir, DEFAULTS_FILE);
-  if (existsSync(defaultsFile)) {
+  const { userDir } = options;
+  const defaultsFile = userDir === undefined ? undefined : path.join(userDir, DEFAULTS_FILE);
+  if (defaultsFile !== undefined && existsSync(defaultsFile)) {
     const layer = readLayer(defaultsFile, displayPath(defaultsFile, homeDir));
     const misplaced = Object.keys(layer.data).filter((k) => APP_SPECIFIC_KEYS.has(k));
     if (misplaced.length > 0) {
@@ -184,8 +188,9 @@ export function loadAppConfig(appId: string, options: LoadOptions): LoadedConfig
     layers.push(layer);
   }
 
-  const userFile = path.join(options.userDir, `${appId}.json`);
-  if (existsSync(userFile)) layers.push(readLayer(userFile, displayPath(userFile, homeDir)));
+  const userFile = userDir === undefined ? undefined : path.join(userDir, `${appId}.json`);
+  if (userFile !== undefined && existsSync(userFile))
+    layers.push(readLayer(userFile, displayPath(userFile, homeDir)));
 
   const merged = layers.reduce<unknown>((acc, l) => mergeInto(acc, l.data, true), {});
   const result = appConfigSchema.safeParse(merged);

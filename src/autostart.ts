@@ -26,6 +26,43 @@ export function launchCommand(runtime: Runtime, appId: string): string[] {
   return [runtime.execPath, runtime.appPath, app];
 }
 
+/** Directories whose contents may vanish: a launcher pointing there breaks later. */
+const VOLATILE_DIRS = ['/tmp', '/var/tmp', '/dev/shm', '/run/user'];
+
+function isInside(file: string, dir: string): boolean {
+  const rel = path.relative(dir, file);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/**
+ * Why the launch command of this runtime won't survive, or undefined when it looks stable.
+ * An AppImage is launched by its own path ($APPIMAGE), which must not be a download left in
+ * a temp dir; its mount point (`/tmp/.mount_*`, the execPath) disappears when it exits.
+ * `tmpDirs` adds os.tmpdir() and $TMPDIR to the fixed list.
+ */
+export function launchPathProblem(
+  runtime: Runtime,
+  tmpDirs: readonly string[] = [],
+): string | undefined {
+  const dirs = [...VOLATILE_DIRS, ...tmpDirs].filter((d) => path.isAbsolute(d));
+  if (runtime.appImage) {
+    const dir = dirs.find((d) => isInside(path.resolve(runtime.appImage!), path.resolve(d)));
+    if (dir === undefined) return undefined;
+    return (
+      `${runtime.appImage} is in a temporary directory (${dir}); launchers would break when ` +
+      'it is cleaned up. Move the AppImage to a stable place such as ~/Applications and run ' +
+      'install again from there.'
+    );
+  }
+  if (runtime.isPackaged && runtime.execPath.split(path.sep).some((p) => p.startsWith('.mount_'))) {
+    return (
+      `${runtime.execPath} is inside a temporary AppImage mount and $APPIMAGE is not set; ` +
+      'run the AppImage file itself.'
+    );
+  }
+  return undefined;
+}
+
 /** `configHome` is $XDG_CONFIG_HOME or ~/.config. */
 export function autostartFile(configHome: string, appId: string): string {
   return path.join(configHome, 'autostart', `${desktopId(appId)}.desktop`);

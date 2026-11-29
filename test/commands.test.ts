@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { autostartFile, setAutostart } from '../src/autostart';
 import { runCommand, type CommandContext } from '../src/commands';
-import { isLauncherInstalled, launcherFile } from '../src/launchers';
+import { installLauncher, isLauncherInstalled, launcherFile } from '../src/launchers';
 
 const repoApps = path.resolve(__dirname, '..', 'apps');
 
@@ -27,6 +27,8 @@ beforeEach(() => {
     userDir: path.join(root, 'config', 'pwa4linux'),
     configHome: path.join(root, 'config'),
     dataHome: path.join(root, 'data'),
+    dataDirs: [path.join(root, 'system')],
+    tmpDirs: [],
     runtime: { execPath: '/opt/p/pwa4linux', appPath: '/opt/p', isPackaged: true },
     run: async (command, args) => {
       calls.push([command, ...args]);
@@ -72,6 +74,52 @@ describe('install', () => {
     writeFileSync(path.join(ctx.userDir, 'teams.json'), '{"tray": {"oops": 1}}');
     expect(await runCommand({ kind: 'install', apps: ['teams'] }, ctx)).toBe(1);
     expect(errors[0]).toContain('tray.oops: unknown key');
+  });
+});
+
+/** A launcher as the deb/rpm would have put it into /usr/share. */
+function installSystemLauncher(appId: string, schemes: string[] = []): void {
+  const app = { appId, name: appId, icon: path.join(repoApps, 'icons', 'default.svg'), schemes };
+  installLauncher(path.join(root, 'system'), app, ctx.runtime);
+}
+
+describe('install from an AppImage', () => {
+  it('warns when the AppImage sits in a temp dir, and installs anyway', async () => {
+    ctx.runtime = { ...ctx.runtime, appImage: '/tmp/pwa4linux-x86_64.AppImage' };
+    expect(await runCommand({ kind: 'install', apps: ['teams'] }, ctx)).toBe(0);
+    expect(errors[0]).toMatch(/^warning: .*temporary directory \(\/tmp\)/);
+    expect(readFileSync(launcherFile(ctx.dataHome, 'teams'), 'utf8')).toContain(
+      'Exec=/tmp/pwa4linux-x86_64.AppImage --app=teams %u\n',
+    );
+  });
+
+  it('is quiet for a stable path', async () => {
+    ctx.runtime = { ...ctx.runtime, appImage: '/home/u/Applications/pwa4linux.AppImage' };
+    await runCommand({ kind: 'install', apps: ['teams'] }, ctx);
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('system launchers', () => {
+  it('install notes that a user launcher shadows the package one', async () => {
+    installSystemLauncher('teams');
+    await runCommand({ kind: 'install', apps: ['teams'] }, ctx);
+    expect(out[1]).toMatch(/replaces the package's launcher .*system\/applications/);
+  });
+
+  it('uninstall leaves the package launcher alone', async () => {
+    installSystemLauncher('teams');
+    expect(await runCommand({ kind: 'uninstall', apps: ['teams'] }, ctx)).toBe(0);
+    expect(out[0]).toMatch(/^teams: installed by the system package/);
+  });
+
+  it('list and set-default accept a package launcher', async () => {
+    installSystemLauncher('outlook', ['mailto']);
+    expect(await runCommand({ kind: 'list' }, ctx)).toBe(0);
+    expect(out).toContain('outlook  Microsoft Outlook  [system]  handles mailto:');
+    const cmd = { kind: 'set-default', appId: 'outlook', scheme: 'mailto' } as const;
+    expect(await runCommand(cmd, ctx)).toBe(0);
+    expect(defaults.get('x-scheme-handler/mailto')).toBe('pwa4linux-outlook.desktop');
   });
 });
 
