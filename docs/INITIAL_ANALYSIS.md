@@ -1,0 +1,433 @@
+# pwa4linux — Analysis & Architecture
+
+> **Goal**: A generic, open-source Electron wrapper that turns any web app (PWA) into a proper Linux desktop app: its own launcher entry and window identity, a system tray icon, a taskbar badge, native notifications, protocol handlers, and **external links opened in the user's default browser**. Microsoft Teams and Outlook are the first targets.
+>
+> Status: analysis / pre-prototype. Last updated 2026-11-27. Items marked **⚠️ verify** are plausible but unconfirmed and must be checked during the prototype spike (§10).
+
+---
+
+## 1. The Problem
+
+Many Linux users prefer Firefox, which cannot install PWAs natively. Chromium-based browsers can install PWAs, but on Linux:
+
+- Links that leave the app's scope open in **that Chromium browser**, not in the user's default browser.
+- There is no system tray presence and no "close to tray".
+- `navigator.setAppBadge()` shows nothing on Linux.
+- Desktop integration (protocol handlers, single instance, window grouping) works only partly.
+
+Microsoft retired the native Teams client for Linux in 2023 and has never shipped Outlook for Linux. Its advice ("use the PWA in Edge/Chrome") runs into every point above.
+
+---
+
+## 2. Capability Matrix
+
+| Feature | Firefox (+PWAsForFirefox) | Chrome/Edge PWA | Electron wrapper |
+|---|---|---|---|
+| External links → **default** browser | ✅ opt-in setting¹ | ❌ opens in Chrome/Edge | ✅ `shell.openExternal()` |
+| System tray / close to tray | ❌ | ❌ | ✅ `Tray` (StatusNotifierItem) |
+| Taskbar badge | ❌ | ❌ | ✅ LauncherEntry D-Bus (§3.3) |
+| Native notifications | ✅ | ✅ | ✅ (freedesktop Notifications) |
+| Protocol handlers (`msteams:`, `mailto:`) | ⚠️ fragile | ✅ | ✅ via `.desktop` `MimeType=` |
+| Native Wayland | ✅ | ✅ | ✅ default since Electron 38 |
+| Teams/Outlook fully supported engine | ⚠️ Teams calls limited in Firefox | ✅ | ✅ (bundled Chromium) |
+| No system Chromium needed | ✅ | ❌ | ✅ |
+
+¹ PWAsForFirefox has a `openOutOfScopeInDefaultBrowser` preference.
+
+---
+
+## 3. Linux Desktop Integration: Details
+
+### 3.1 Opening external URLs in the default browser
+
+`shell.openExternal(url)` runs `xdg-open` (inside Flatpak it goes through the OpenURI portal). That resolves `x-scheme-handler/https` from `mimeapps.list`, so the link opens in the user's default browser.
+
+The hard part is deciding **which URLs count as "inside the app"**. Two pitfalls to avoid:
+
+1. `hostname.includes(o)` / `hostname.endsWith(o)` are unsafe. They match `evilmicrosoftonline.com` and `teams.microsoft.com.attacker.net`. Match the exact host or a dot-prefixed suffix instead.
+2. Don't compare navigations only against the start URL's origin. The Microsoft login redirect to `login.microsoftonline.com` would then be sent to the external browser, and **sign-in would break**. Use the same allow-list for both popups and navigations.
+
+Further rules:
+- Install the guard on **every** `webContents`, popups included, via `app.on('web-contents-created')`.
+- Teams and Outlook often open `about:blank` popups and navigate them afterwards. Allow the blank popup. If its first navigation goes outside the allow-list, open that URL externally and close the popup.
+- Pass only `http:`, `https:`, `mailto:` and `tel:` to `openExternal`. That function is a known RCE vector (Electron security checklist #15).
+- Do **not** guard `will-redirect` by default. Server-side SSO redirects to an organisation's own identity provider (Okta, ADFS, …) would break. Let users add such IdP domains in config instead.
+
+```js
+// core/url-policy.js
+const { shell } = require('electron');
+const EXTERNAL_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+function hostMatches(rawUrl, domains) {
+  let host;
+  try { host = new URL(rawUrl).hostname; } catch { return false; }
+  return domains.some(d => host === d || host.endsWith('.' + d));
+}
+
+function openExternalSafe(rawUrl) {
+  try {
+    if (EXTERNAL_SCHEMES.has(new URL(rawUrl).protocol)) shell.openExternal(rawUrl);
+  } catch { /* ignore malformed */ }
+}
+
+function installUrlPolicy(app, cfg) {
+  const internal = [...cfg.internalDomains, ...cfg.authDomains];
+
+  app.on('web-contents-created', (_e, wc) => {
+    wc.setWindowOpenHandler(({ url }) => {
+      if (url === 'about:blank' || hostMatches(url, internal)) {
+        return { action: 'allow' };          // meeting windows, auth popups
+      }
+      openExternalSafe(url);
+      return { action: 'deny' };
+    });
+
+    wc.on('will-navigate', (event, url) => {
+      if (hostMatches(url, internal)) return;
+      event.preventDefault();
+      openExternalSafe(url);
+      // A popup created only to forward a link: close it
+      if (wc.getURL() === '' || wc.getURL() === 'about:blank') wc.close();
+    });
+  });
+}
+module.exports = { installUrlPolicy, hostMatches };
+```
+
+### 3.2 System tray (StatusNotifierItem)
+
+On Linux, Electron's `Tray` uses StatusNotifierItem over D-Bus. If no SNI host is running, it falls back to XEmbed/GtkStatusIcon, which works on X11 only. SNI does not depend on the display server, so it works the same on X11 and Wayland.
+
+| DE | Tray | Notes |
+|---|---|---|
+| KDE Plasma | ✅ | Native SNI |
+| GNOME (Ubuntu) | ✅ | Ubuntu ships the AppIndicator extension by default |
+| GNOME (Fedora, Arch, upstream) | ⚠️ | Needs the "AppIndicator and KStatusNotifierItem Support" extension |
+| XFCE | ✅ | Status Notifier plugin |
+| Cinnamon, MATE, Budgie | ✅ | |
+| COSMIC | ⚠️ verify | |
+
+Corrections and caveats:
+- **Context menus are positioned correctly on Wayland.** With SNI the menu is exported over D-Bus (dbusmenu) and the *panel* draws it, not the app.
+- The real limit is that **`tray.getBounds()` returns nothing useful on Linux**. A custom popup window (for example a quick-reply flyout) cannot be anchored to the icon.
+- **What triggers the `click` event depends on the host.** The SNI spec leaves "activate" undefined: some hosts use left click, others double-click, and GNOME's extension opens the menu. Always put **Show/Hide** and **Quit** in the context menu too.
+- **`tray.setTitle()` works on macOS only.** It is no use as a badge fallback on Linux. Draw the count onto the icon instead (§3.3).
+- Changes to an individual `MenuItem` take effect only after you call `setContextMenu()` again.
+
+### 3.3 Badges (Unity LauncherEntry D-Bus API)
+
+No XDG or portal standard exists for badges. The de-facto protocol is the `com.canonical.Unity.LauncherEntry.Update` signal, with an `application://<desktop-id>` URI and the properties `count` and `count-visible`.
+
+How `app.setBadgeCount()` behaves depends on the Electron version:
+- **Electron < 44**: it only works when `libunity` is installed and loadable. Most current distros don't ship it, so it **fails silently** in many setups.
+- **Electron ≥ 44**: it was reworked to emit the LauncherEntry signal directly, with no libunity dependency (per the 44.0.0 release notes; ⚠️ verify that it is in the stable release we pin).
+
+**Recommendation**: target Electron ≥ 44 and use `app.setBadgeCount()`. Keep a ~20-line `dbus-next` fallback that emits the signal itself, in case a regression or a sandbox quirk breaks it:
+
+```js
+// core/badge-dbus.js: fallback only
+const dbus = require('dbus-next');
+const bus = dbus.sessionBus();
+function setLauncherCount(desktopId, n) {
+  bus.send(dbus.Message.newSignal(
+    '/com/canonical/unity/launcherentry/1', 'com.canonical.Unity.LauncherEntry', 'Update',
+    'sa{sv}', [`application://${desktopId}`, {
+      count: new dbus.Variant('x', n),
+      'count-visible': new dbus.Variant('b', n > 0),
+    }]));
+}
+```
+
+The desktop ID must match the installed `.desktop` file name exactly. Set it with `app.setDesktopName()` or the `desktopName` field in `package.json`.
+
+| Launcher | Badge |
+|---|---|
+| KDE Plasma Task Manager | ✅ native |
+| Ubuntu Dock / Dash-to-Dock | ✅ |
+| Dash-to-Panel | ✅ |
+| Plank, Latte | ✅ |
+| Stock GNOME dash | ❌ |
+| XFCE panel, COSMIC | ⚠️ verify |
+
+**Fallback that works everywhere**: draw the count onto the tray icon. You don't need `sharp` or `canvas` for this. Either ship pre-rendered PNGs (`1`…`9`, `9+`) and composite them, or render with `OffscreenCanvas` in a hidden renderer and pass the result to `nativeImage.createFromDataURL()`. Also put the count in the tooltip.
+
+**Where the count comes from**, configurable per app:
+- `title`: regex over the page title, e.g. `^\((\d+)\)`. ⚠️ verify Teams v2's current title format.
+- `appBadge`: the page calls `navigator.setAppBadge()`. Electron forwards the Badging API to the app badge (⚠️ verify), so with Electron ≥ 44 this might need no extra code.
+- `dom`: a CSS selector read by a preload script, as a last resort for apps that expose the count only in the DOM. Outlook may need this (⚠️ verify what Outlook web exposes).
+
+### 3.4 Wayland vs. X11
+
+**Since Electron 38, `--ozone-platform` defaults to `auto`.** Electron runs as a native Wayland app in Wayland sessions, and `ELECTRON_OZONE_PLATFORM_HINT` was **removed**. The Electron team's Wayland tech talk names 38.2 as the first version where this works out of the box. No Wayland detection code is needed. Note that `app.commandLine.appendSwitch('ozone-platform', …)` in `main.js` runs too late to take effect; the platform can only be chosen on the command line.
+
+What still matters:
+- Add an escape hatch: a config/CLI option that re-execs with `--ozone-platform=x11` for users who hit compositor bugs.
+- **Window identity**: the Wayland `app_id` and the X11 `WM_CLASS` must match the `.desktop` file (`StartupWMClass`). If they don't, the badge, icon and taskbar grouping break. This is the biggest open risk for the shared-runtime model (§5.1). ⚠️ verify how Electron derives the Wayland app_id (`desktopName` vs. `--class`).
+- `BrowserWindow.setPosition()` and saved window *positions* don't work on Wayland. Restore the size only.
+- Screen sharing goes through `xdg-desktop-portal` + PipeWire (§3.6).
+- Global shortcuts (e.g. push-to-talk) need the GlobalShortcuts portal. ⚠️ verify the Electron flag and its status.
+
+### 3.5 Notifications
+
+Electron passes the web `Notification` API through to the freedesktop Notifications service (D-Bus), or to the notification portal under Flatpak. What the wrapper needs to do:
+- **Grant the `notifications` permission** with a permission handler (§3.7). Otherwise Teams/Outlook never send any.
+- Set **`backgroundThrottling: false`**. Otherwise a window hidden to the tray gets throttled, and messages and notifications arrive late.
+- On notification click, show and focus the window.
+
+### 3.6 Calls & screen sharing
+
+Electron rejects `getDisplayMedia()` unless the app installs a handler. On Wayland, `desktopCapturer.getSources()` opens the portal picker and returns the source the user chose. On X11 we need a small picker UI of our own.
+
+```js
+session.setDisplayMediaRequestHandler(async (_req, cb) => {
+  const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+  // Wayland: portal already asked the user → exactly one source.
+  // X11: show our own picker over `sources`.
+  cb({ video: sources[0] });
+});
+```
+
+Camera and microphone also need the `media` permission.
+
+### 3.7 Permissions & web security
+
+```js
+const ALLOWED = new Set(cfg.permissions); // e.g. ["notifications","media","display-capture","clipboard-sanitized-write","fullscreen"]
+ses.setPermissionRequestHandler((_wc, perm, cb, details) =>
+  cb(ALLOWED.has(perm) && hostMatches(details.requestingUrl, internal)));
+ses.setPermissionCheckHandler((_wc, perm, origin) =>
+  ALLOWED.has(perm) && hostMatches(origin, internal));
+```
+
+Baseline `webPreferences`: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`. Keep the preload minimal: badge/DOM hooks only, exposed through `contextBridge`.
+
+### 3.8 Authentication (the real risk for M365)
+
+- Password sign-in, MFA push and TOTP work, because it's normal Chromium.
+- **FIDO2 security keys / passkeys do not work in Electron on Linux.** Chromium's WebAuthn UI (PIN entry, account picker) lives in `chrome/`, which Electron doesn't include (electron/electron#24573). Linux has no platform authenticator either. teams-for-linux has a research page on implementing this. Plan: document the limitation. A later option is a native bridge using `libfido2`, which is significant work.
+- **Conditional Access / Intune "compliant device"** policies need the Microsoft Identity Broker on Linux. teams-for-linux has an Intune SSO integration worth studying. Tenants that require it will block a plain wrapper.
+- **User agent**: Teams/Outlook may degrade or block an unknown UA. Remove the `Electron/x` and `<app>/x` tokens globally with `app.userAgentFallback` before any window is created. That changes both the HTTP header and `navigator.userAgent`, which rewriting headers in `onBeforeSendHeaders` does not. Allow a per-app override (e.g. an Edge UA string) in config.
+
+```js
+app.userAgentFallback = app.userAgentFallback
+  .replace(/\sElectron\/\S+/, '')
+  .replace(new RegExp(`\\s${app.getName()}/\\S+`), '');
+```
+
+### 3.9 Single instance, protocol handlers, autostart
+
+- **Single instance per app**: Electron's lock is keyed on the `userData` directory. Call `app.setPath('userData', …/pwa4linux/<appId>)` **before** `requestSingleInstanceLock()`. Each wrapped app then gets its own instance, cookies and storage, even on a shared runtime.
+- **Protocol handlers**: declare them in the `.desktop` file (`MimeType=x-scheme-handler/msteams;` and `Exec=… %u`). Don't call `app.setAsDefaultProtocolClient()` on every launch: it silently takes over the user's defaults and doesn't work in Flatpak anyway. Handle the URL in **both** places: `process.argv` on first launch and the `second-instance` event later.
+- Map protocols to URLs through templates in config, e.g.:
+  - `msteams:/l/meetup-join/…` → `https://teams.microsoft.com/l/meetup-join/…`
+  - `mailto:a@b?subject=x` → `https://outlook.office.com/mail/deeplink/compose?to=a@b&subject=x`
+- **Autostart**: Electron's `setLoginItemSettings` doesn't support Linux. Write `~/.config/autostart/<id>.desktop` ourselves, or use the Background portal under Flatpak. Combine with `startInTray`.
+
+```js
+app.setPath('userData', path.join(app.getPath('appData'), 'pwa4linux', cfg.id));
+if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+
+const fromArgv = argv => argv.find(a => cfg.protocols.some(p => a.startsWith(p.scheme + ':')));
+app.on('second-instance', (_e, argv) => {
+  const u = fromArgv(argv);
+  if (u) win.loadURL(resolveProtocolUrl(u, cfg));
+  win.show(); win.focus();
+});
+app.whenReady().then(() => {
+  createWindow(fromArgv(process.argv) ? resolveProtocolUrl(fromArgv(process.argv), cfg) : cfg.startUrl);
+});
+```
+
+---
+
+## 4. Existing Projects
+
+| Project | Stack | Status | Scope | What to learn / gap |
+|---|---|---|---|---|
+| [teams-for-linux](https://github.com/IsmaelMartinez/teams-for-linux) | Electron | ✅ active | Teams only | **Best reference.** Tray, badge, Wayland screen share, Intune SSO, UA handling, MQTT. Not generic. |
+| [ms-wrappers](https://github.com/0xfcmartins/ms-wrappers) | Electron | ⚠️ verify activity | Teams + Outlook (snap `outlook-ew`) | URL policies, window state. Not generic. |
+| [MS-365-Electron](https://github.com/agam778/MS-365-Electron) | Electron | ⚠️ verify | Office web apps | Multi-app M365 wrapper |
+| [outlook-for-linux](https://github.com/randykinne/outlook-for-linux) | Electron | ⚠️ likely unmaintained | Outlook | Fork of teams-for-linux |
+| [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox) | Firefox + Rust | ✅ active | Any PWA | Separate profiles, `.desktop` files, **can** open out-of-scope URLs in the default browser. No tray/badge (⚠️ verify). Flatpak/Snap Firefox support limited. Same Firefox limits for Teams calls. |
+| [Ferdium](https://github.com/ferdium/ferdium-app) | Electron | ✅ active | Many services in **one** window | Hibernation, recipes. Different model (hub vs. separate apps). |
+| GNOME Web (Epiphany) web apps | WebKitGTK | ✅ active | Any site | Separate apps, external links go to the default browser, but WebKitGTK is a weak engine for Teams/Outlook |
+| Linux Mint WebApp Manager | Browser profiles | ✅ active | Any site | Launchers only, no tray/badge |
+| [Pake](https://github.com/tw93/Pake) | Tauri / WebKitGTK | ✅ active | Any site | Small binaries. Teams/Outlook don't officially support WebKitGTK, and calls/screen share are unreliable. |
+| [Nativefier](https://github.com/nativefier/nativefier) | Electron | ❌ archived 2023 | Any site | Historical only |
+| Wavebox, ToDesktop | — | 💰 commercial | — | — |
+
+**Gap pwa4linux fills**: it's **generic** (config, not a fork per app). Each PWA becomes a **separate OS-level app** with its own launcher, window identity, tray icon and badge. It routes external links to the **default browser**, and the whole thing is **one maintained codebase**.
+
+---
+
+## 5. Architecture
+
+### 5.1 Key decision: shared runtime vs. one binary per app
+
+Building **one Electron binary per app** means 100–300 MB per app, N copies of Chromium to keep patched, and N packages to publish. The alternative works the way Chrome PWAs and PWAsForFirefox do:
+
+| | **A. Shared runtime + per-app launchers** (recommended) | B. One build per app |
+|---|---|---|
+| Disk / updates | One Electron, one security update | N × Electron, N updates |
+| Adding a new PWA | Drop in a config (later: `pwa4linux add <url>` reads the web manifest) | Rebuild and repackage |
+| Window identity / badge | Must set WM_CLASS / app_id per app at runtime. ⚠️ **main risk**, needs a spike | Trivial: each binary has its own name |
+| Flathub | One app (`io.github.pwa4linux`) that exports several `.desktop` files. ⚠️ verify Flathub policy | One Flathub app per wrapper (simple story for users) |
+
+**Recommendation**: build A, launched as `pwa4linux --app=teams`, with each app getting its own `.desktop` file, icon, `userData` and single-instance lock. Keep B as a later build target (`build-one.js`) that bakes one config into a standalone package. It reuses the same core, so it's cheap to add once A works.
+
+```mermaid
+flowchart LR
+  subgraph Launchers[".desktop launchers"]
+    T["pwa4linux-teams.desktop<br/>Exec=pwa4linux --app=teams %u"]
+    O["pwa4linux-outlook.desktop<br/>Exec=pwa4linux --app=outlook %u"]
+  end
+  T --> RT
+  O --> RT
+  subgraph RT["pwa4linux runtime (one Electron)"]
+    CFG["config loader<br/>(apps/*.json + user overrides)"] --> MAIN["main.js<br/>userData, single-instance, identity"]
+    MAIN --> WIN["window.js"]
+    MAIN --> URL["url-policy.js → xdg-open / portal"]
+    MAIN --> TRAY["tray.js (SNI)"]
+    MAIN --> BADGE["badge.js (LauncherEntry)"]
+    MAIN --> PERM["permissions.js + screenshare"]
+    MAIN --> PROTO["protocols.js"]
+  end
+```
+
+### 5.2 Project structure
+
+```
+pwa4linux/
+├── src/
+│   ├── main.js            # arg parsing, userData, single-instance, lifecycle
+│   ├── config.js          # load + validate (JSON Schema) + merge defaults/user overrides
+│   ├── window.js          # BrowserWindow factory, state persistence (size only on Wayland)
+│   ├── url-policy.js      # §3.1
+│   ├── tray.js            # §3.2
+│   ├── badge.js           # §3.3 (setBadgeCount + dbus fallback + tray icon overlay)
+│   ├── permissions.js     # §3.6, §3.7
+│   ├── protocols.js       # §3.9 URL templates
+│   ├── user-agent.js      # §3.8
+│   └── preload.js         # minimal badge/DOM hooks via contextBridge
+├── apps/
+│   ├── teams.json  + icons/teams.svg
+│   ├── outlook.json + icons/outlook.svg
+│   └── _schema.json
+├── packaging/
+│   ├── desktop/           # .desktop templates
+│   └── flatpak/           # flatpak-builder manifest
+├── scripts/
+│   ├── install-launchers.js  # writes ~/.local/share/applications/*.desktop + icons
+│   └── build-one.js          # (later) standalone per-app build
+└── package.json
+```
+
+Tooling: plain Node/JS (or TypeScript via `tsc`) with **electron-builder**. No webpack/Forge template is needed, because the app has no renderer UI of its own.
+
+### 5.3 App config schema
+
+```json
+{
+  "id": "teams",
+  "name": "Microsoft Teams",
+  "startUrl": "https://teams.microsoft.com/v2/",
+  "icon": "icons/teams.svg",
+  "internalDomains": ["teams.microsoft.com", "teams.cloud.microsoft", "teams.live.com"],
+  "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"],
+  "userAgent": { "stripTokens": true, "override": null },
+  "permissions": ["notifications", "media", "display-capture", "clipboard-sanitized-write", "fullscreen"],
+  "window": { "width": 1280, "height": 800, "minWidth": 800, "minHeight": 600, "rememberSize": true },
+  "tray": { "enabled": true, "closeToTray": true, "startInTray": false },
+  "badge": { "source": "title", "pattern": "^\\((\\d+)\\)", "trayOverlay": true },
+  "protocols": [
+    { "scheme": "msteams", "template": "https://teams.microsoft.com{path}" }
+  ],
+  "autostart": false
+}
+```
+
+Outlook differs mainly in `startUrl` (`https://outlook.office.com/mail/`), `internalDomains` (`outlook.office.com`, `outlook.office365.com`, `outlook.cloud.microsoft`, `outlook.live.com`), `badge.source` (⚠️ verify) and a `mailto` protocol template.
+
+Users can override any key in `~/.config/pwa4linux/<id>.json`. The usual reason is adding their organisation's IdP to `authDomains`. Validate everything against `apps/_schema.json`.
+
+---
+
+## 6. Technology Stack
+
+| Component | Choice | Notes |
+|---|---|---|
+| Runtime | Electron, latest stable, **≥ 44** | Native Wayland (≥ 38), libunity-free badges (≥ 44) |
+| Tray | `Tray` | SNI on Linux |
+| Badge | `app.setBadgeCount()` + `dbus-next` fallback + tray icon overlay | §3.3 |
+| Notifications | Web Notification API, passed through by Electron | Needs the permission grant |
+| Screen share | `setDisplayMediaRequestHandler` + portal/PipeWire | §3.6 |
+| Packaging | electron-builder (AppImage, deb, rpm) + flatpak-builder manifest | §8 |
+| Config validation | JSON Schema (`ajv`) | |
+
+---
+
+## 7. Known Limitations & Mitigations (for the README)
+
+| Limitation | Cause | Mitigation |
+|---|---|---|
+| No tray on stock GNOME (non-Ubuntu) | No SNI host | Document the AppIndicator extension. The tray stays optional and the app works without it. |
+| No badge on stock GNOME dash | No LauncherEntry support | Document Dash-to-Dock/Dash-to-Panel. Tray icon overlay as fallback. |
+| Tray click behaviour varies | SNI "activate" isn't defined by the spec | Show/Hide in the context menu |
+| No popups anchored to the tray | `tray.getBounds()` unavailable on Linux | Don't design features around it |
+| FIDO2 keys / passkeys | No WebAuthn UI in Electron on Linux | Document it; use the authenticator app or MFA push. A libfido2 bridge is a possible later option. |
+| Conditional Access (compliant device) | Needs Microsoft Identity Broker / Intune | Study the teams-for-linux Intune integration; document it |
+| Wayland window position not restored | Compositor controls placement | Restore size only |
+| Late notifications when hidden | Background throttling | `backgroundThrottling: false` |
+| UA-based blocking or degraded features | "Electron" in the UA | Strip tokens with `userAgentFallback`; per-app override |
+| Screen share fails | Missing portal/PipeWire | Document `xdg-desktop-portal-{gnome,kde,wlr}` + PipeWire |
+| Flatpak D-Bus access | Sandbox | Declare names in `finish-args` (§8) |
+
+---
+
+## 8. Packaging
+
+- **AppImage / deb / rpm** via electron-builder for early adopters. The deb/rpm install the runtime plus the launchers for the bundled apps.
+- **Flatpak / Flathub**: Flathub builds from a **flatpak-builder manifest from source**, with npm dependencies vendored offline through `flatpak-node-generator`. It doesn't accept electron-builder's flatpak output. Base it on `org.electronjs.Electron2.BaseApp` and the current Freedesktop runtime (**25.08**).
+
+```yaml
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all                              # webcam (+ hidraw if FIDO is ever added)
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher # tray
+  - --talk-name=com.canonical.Unity           # badge (⚠️ verify what is actually needed to emit the signal)
+```
+
+---
+
+## 9. Differentiation (summary)
+
+1. **teams-for-linux / ms-wrappers / outlook-for-linux**: each supports one app (or a fixed set). A new PWA means a new project.
+2. **PWAsForFirefox**: generic and supports the default browser, but has no tray/badge and inherits Firefox's limits for Teams calls.
+3. **Ferdium**: one hub window, not separate desktop apps.
+4. **Epiphany / Pake**: WebKitGTK, which is a weak engine for Microsoft 365.
+5. **pwa4linux**: generic, config-driven, one desktop app per PWA, full integration, one shared runtime.
+
+---
+
+## 10. Next Steps
+
+1. **Spike (de-risk first, about 1–2 days)**: one Electron ≥ 44 runtime started twice with `--app=teams` / `--app=outlook`. Verify on KDE + GNOME (Wayland and X11):
+   - separate taskbar entries with the correct icons (WM_CLASS / app_id ↔ `.desktop`),
+   - badges via `setBadgeCount` on both,
+   - Teams + Outlook sign-in with a work tenant, notifications while hidden, a call with screen share.
+   Then resolve the remaining **⚠️ verify** items.
+2. Config loader + JSON Schema + user overrides.
+3. `url-policy.js` with unit tests for `hostMatches` and the about:blank popup flow.
+4. Tray + close-to-tray + autostart.
+5. Badge: sources (`title`, `appBadge`, `dom`), D-Bus fallback, tray overlay.
+6. Permissions, screen-share handler, UA handling.
+7. Protocol handlers (`msteams:`, `mailto:`) + `install-launchers.js`.
+8. Packaging: AppImage/deb/rpm, then a Flatpak manifest.
+9. README: GNOME extensions, auth limitations, portal requirements.
+10. Later: `pwa4linux add <url>`, which builds a config from the site's web app manifest. This is where the project becomes truly generic.
+
