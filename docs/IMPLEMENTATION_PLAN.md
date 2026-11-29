@@ -25,6 +25,7 @@ Based on `INITIAL_ANALYSIS.md`. Section references (§) point to that document.
 pwa4linux/
 ├── src/
 │   ├── main.ts              # entry: CLI parse → per-app bootstrap or subcommand
+│   ├── app.ts               # running one app: config, bootstrap, window, tray, links
 │   ├── cli.ts               # --app, --ozone override, install/uninstall/list subcommands
 │   ├── bootstrap.ts         # userData, desktop identity, single-instance, UA (before ready)
 │   ├── config/
@@ -52,6 +53,8 @@ pwa4linux/
 │   │   └── install.ts       # setDisplayMediaRequestHandler + picker window
 │   ├── protocols.ts         # PURE: protocol URL → https URL templating
 │   ├── desktop-entry.ts     # PURE: render .desktop file text
+│   ├── launchers.ts         # .desktop + hicolor icons in ~/.local/share (fs only)
+│   ├── commands.ts          # install/uninstall/list/set-default (external tools injected)
 │   ├── autostart.ts         # ~/.config/autostart/<id>.desktop
 │   └── preload.ts           # minimal: setAppBadge shim + DOM badge observer
 ├── apps/                    # bundled app configs + icons
@@ -198,6 +201,18 @@ Done (2026-11-29), manual checks still open:
   - `pwa4linux set-default-mailto outlook`: opt-in. It calls `xdg-mime default …`; the app never takes over a protocol on its own
 - **Manual**: click a Teams meeting link in Firefox and the app opens the meeting; click `mailto:` and Outlook compose opens.
 
+Done (2026-11-29), manual checks still open:
+- Desktop id stays `pwa4linux-<id>` (decision, §3.4). New config key `demo: true` marks the test apps (`pwademo`, `badgedemo`, `blah`); `install --all` skips them, installing by name still works.
+- `protocols.ts` (pure): `findProtocolArg`, `parseMailto` (RFC 6068, `+` stays literal), `resolveProtocolUrl` and `templateProblem` (used by the schema). Placeholders: `{path}`, `{url}`, `{to}`, `{cc}`, `{bcc}`, `{subject}`, `{body}` (§3.9). The resolved URL must be on the app's domains, or the link is ignored and logged. Schemes such as `http`, `https`, `file` and `javascript` are rejected in the config, and so are duplicates.
+- New protocol key `open`: `main` (default) loads the link in the main window and shows it, `window` opens a separate window. Outlook's `mailto` uses `window` so the inbox keeps its state. A link launch never starts hidden.
+- Links arrive through `process.argv` on the first launch and through `second-instance` later (verified with a `web+demo:` override on pwademo: both navigate, crafted `//evil.example` and `@evil.example` links stay on the app host).
+- `main.ts` only dispatches; the app code moved to `app.ts`. Subcommands run in Electron without windows, lock or per-app `userData`, then exit. `commands.ts` gets paths, runtime and a tool runner injected, so it is tested with temp dirs and a fake `xdg-mime`.
+- `install`: `.desktop` with `Exec=<launch command> %u`, `MimeType=x-scheme-handler/…;` and `Icon=pwa4linux-<id>`; the SVG goes to `hicolor/scalable/apps`, the PNG next to it to `hicolor/<n>x<n>/apps` (square standard sizes only, otherwise `Icon=` is the file path). Then `update-desktop-database` and `gtk-update-icon-cache` (best effort). Install never sets a default handler.
+- `uninstall <id>…|--all` removes the launcher, every icon size and the app's autostart entry; its data in `~/.config/pwa4linux/<id>` stays. `--all` means every installed `pwa4linux-*.desktop`.
+- `list` shows each bundled app with installed/demo/autostart flags and its schemes, marking those it is the default for (`xdg-mime query default`).
+- `set-default <id> <scheme>` (and `set-default-mailto <id>` from the plan) requires an installed launcher and a configured scheme, runs `xdg-mime default`, and prints the previous default with the command to undo it.
+- `dev-launcher.ts`, `npm run launcher` and the identity experiment switch (`PWA4LINUX_SKIP_DESKTOP_NAME`) are gone: `npm start -- install <id>` writes a dev launcher for the checkout.
+
 ## Phase 8: Packaging & release (2 days)
 
 - electron-builder config: `linux.target` AppImage, deb, rpm; `executableName: pwa4linux`.
@@ -228,7 +243,7 @@ Done (2026-11-29), manual checks still open:
 | Item (analysis §) | Resolved in |
 |---|---|
 | Wayland app_id / WM_CLASS derivation (§3.4) | Phase 1: ✅ `setDesktopName` sets both; own taskbar entry + pinning on KDE (2026-11-29). GNOME/X11 in checklist |
-| Reverse-DNS desktop id for portals/Flatpak (§3.4) | Phase 7/8 |
+| Reverse-DNS desktop id for portals/Flatpak (§3.4) | Phase 7: decided to keep `pwa4linux-<id>`; revisit for Flatpak/GlobalShortcuts (Phase 8/9) |
 | `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1: ✅ works on KDE Wayland (2026-11-29) |
 | Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5: ✅ yes, count and clear; flag form ignored on Linux. Shimmed anyway for the overlay (2026-11-29) |
 | Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5: open, needs a signed-in check using the dev badge log |

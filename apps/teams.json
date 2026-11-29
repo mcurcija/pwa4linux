@@ -13,5 +13,6 @@
     "clipboard-sanitized-write",
     "fullscreen"
   ],
-  "badge": { "source": "title", "pattern": "^\\((\\d+)\\)" }
+  "badge": { "source": "title", "pattern": "^\\((\\d+)\\)" },
+  "protocols": [{ "scheme": "msteams", "template": "https://teams.microsoft.com{path}" }]
 }

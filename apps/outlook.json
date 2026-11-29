@@ -11,5 +11,12 @@
     "outlook.live.com"
   ],
   "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"],
-  "permissions": ["notifications", "clipboard-sanitized-write", "fullscreen"]
+  "permissions": ["notifications", "clipboard-sanitized-write", "fullscreen"],
+  "protocols": [
+    {
+      "scheme": "mailto",
+      "template": "https://outlook.office.com/mail/deeplink/compose?to={to}&cc={cc}&bcc={bcc}&subject={subject}&body={body}",
+      "open": "window"
+    }
+  ]
 }

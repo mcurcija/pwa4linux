@@ -195,6 +195,14 @@
           "template": {
             "type": "string",
             "minLength": 1
+          },
+          "open": {
+            "default": "main",
+            "type": "string",
+            "enum": [
+              "main",
+              "window"
+            ]
           }
         },
         "required": [
@@ -205,6 +213,10 @@
       }
     },
     "autostart": {
+      "default": false,
+      "type": "boolean"
+    },
+    "demo": {
       "default": false,
       "type": "boolean"
     }

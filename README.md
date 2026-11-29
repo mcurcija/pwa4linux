@@ -7,7 +7,7 @@ pwa4linux is a generic, config-driven Electron wrapper. Each web app gets its ow
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!WARNING]
-> **Early development.** Phases 1 and 2 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md) are done. Each app gets its own `userData`, single-instance lock and window identity, configs are validated, and links outside the app's domains open in the default browser. Most features listed below are planned, not built yet.
+> **Early development.** Phases 1–7 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md) are built: per-app identity, config, URL policy, tray, badge, permissions, screen sharing, protocol links and launcher management. Several still await their manual desktop checks, and there are no packages yet (Phase 8).
 
 ---
 
@@ -28,16 +28,16 @@ pwa4linux fills that gap. It works for any web app, because each app is just a J
 
 | Feature | Status |
 |---|---|
-| One shared runtime, one launcher per app (`pwa4linux --app=<id>`) | 🚧 in progress |
+| One shared runtime, one launcher per app (`pwa4linux --app=<id>`, `pwa4linux install`) | 🧪 built, manual check open |
 | Separate window identity per app (Wayland `app_id` / X11 `WM_CLASS`) | ✅ KDE Wayland |
-| External links open in your **default browser** (via `xdg-open` / portal) | 📋 planned |
-| Sign-in and SSO stay inside the app (configurable auth/IdP domains) | 📋 planned |
-| System tray (StatusNotifierItem), close to tray, start in tray | 📋 planned |
-| Taskbar badge (Unity LauncherEntry) plus a tray icon overlay | 📋 planned |
-| Native notifications, also while hidden | 📋 planned |
-| Calls: camera, microphone, screen sharing (PipeWire portal on Wayland) | 📋 planned |
-| Protocol handlers (`msteams:`, `mailto:`) | 📋 planned |
-| Autostart | 📋 planned |
+| External links open in your **default browser** (via `xdg-open` / portal) | 🧪 built, manual check open |
+| Sign-in and SSO stay inside the app (configurable auth/IdP domains) | 🧪 built, manual check open |
+| System tray (StatusNotifierItem), close to tray, start in tray | 🧪 built, manual check open |
+| Taskbar badge (Unity LauncherEntry) plus a tray icon overlay | 🧪 built, manual check open |
+| Native notifications, also while hidden | 🧪 built, manual check open |
+| Calls: camera, microphone, screen sharing (PipeWire portal on Wayland) | 🧪 built, manual check open |
+| Protocol handlers (`msteams:`, `mailto:`), opt-in default handler | 🧪 built, manual check open |
+| Autostart | 🧪 built, manual check open |
 | Native Wayland (Electron ≥ 38 default) | ✅ via Electron |
 | Packages: AppImage, deb, rpm, then Flatpak | 📋 planned |
 | `pwa4linux add <url>`: build a config from a site's web app manifest | 💭 later |
@@ -66,7 +66,7 @@ npm start -- --app=pwademo   # test target, no login needed
 | `npm run lint` / `npm run typecheck` | ESLint / `tsc --noEmit` |
 | `npm run format` | Prettier |
 | `npm run schema` | Regenerate `apps/schema.json` from the zod schema |
-| `npm run launcher -- install --app=<id>` | Dev only: write `~/.local/share/applications/pwa4linux-<id>.desktop` for this checkout (`uninstall` removes it) |
+| `npm start -- install <id>…` | Add launchers for this checkout to `~/.local/share/applications` (also `uninstall`, `list`, `set-default`; `npm start -- --help`) |
 | `npm run check` | Lint, format check, typecheck and tests, the same steps CI runs |
 
 ## How it works
@@ -94,6 +94,16 @@ To keep your organisation's sign-in page inside the app, add its host to `authDo
 // ~/.config/pwa4linux/defaults.json (all apps) or ~/.config/pwa4linux/teams.json
 { "authDomains": ["oidc.example.com"] }
 ```
+
+### Launchers and links
+
+```sh
+pwa4linux install --all            # launchers + icons for Teams and Outlook (demo apps skipped)
+pwa4linux list                     # what is installed, which links each app handles
+pwa4linux set-default-mailto outlook   # opt-in: mailto: links open Outlook compose
+```
+
+Launchers declare the app's link schemes (`msteams:`, `mailto:`), but pwa4linux never makes itself the default handler on its own. In a checkout, run these as `npm start -- install --all` and so on.
 
 Errors name the file and key, e.g. `~/.config/pwa4linux/teams.json: tray.closeToTay: unknown key`.
 

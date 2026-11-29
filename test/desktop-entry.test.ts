@@ -63,3 +63,34 @@ describe('renderDesktopEntry', () => {
     expect(desktopId('outlook')).toBe('pwa4linux-outlook');
   });
 });
+
+describe('renderDesktopEntry schemes', () => {
+  it('declares schemes as MimeType', () => {
+    const text = renderDesktopEntry({
+      appId: 'outlook',
+      name: 'Outlook',
+      exec: ['x'],
+      icon: 'i',
+      schemes: ['mailto', 'web+x'],
+    });
+    expect(text).toContain('MimeType=x-scheme-handler/mailto;x-scheme-handler/web+x;\n');
+  });
+
+  it('has no MimeType without schemes', () => {
+    expect(renderDesktopEntry({ appId: 'x', name: 'X', exec: ['x'], icon: 'i' })).not.toContain(
+      'MimeType',
+    );
+  });
+
+  it('rejects scheme injection', () => {
+    expect(() =>
+      renderDesktopEntry({
+        appId: 'x',
+        name: 'X',
+        exec: ['x'],
+        icon: 'i',
+        schemes: ['a;\nExec=evil'],
+      }),
+    ).toThrow();
+  });
+});
