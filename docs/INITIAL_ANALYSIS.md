@@ -125,20 +125,12 @@ How `app.setBadgeCount()` behaves depends on the Electron version:
 - **Electron < 44**: it only works when `libunity` is installed and loadable. Most current distros don't ship it, so it **fails silently** in many setups.
 - **Electron ≥ 44**: it was reworked to emit the LauncherEntry signal directly, with no libunity dependency (per the 44.0.0 release notes). ✅ **Verified 2026-11-29** with Electron 45.5 on Fedora KDE Plasma Wayland, libunity not installed: `app.setBadgeCount(n)` shows the count on the right taskbar entry, as long as `setDesktopName` matches the installed `.desktop` file (§3.4).
 
-**Recommendation**: target Electron ≥ 44 and use `app.setBadgeCount()`. Keep a ~20-line `dbus-next` fallback that emits the signal itself, in case a regression or a sandbox quirk breaks it:
+**Recommendation**: target Electron ≥ 44 and use `app.setBadgeCount()`. Keep a small fallback that emits the signal itself, in case a regression or a sandbox quirk breaks it. It is behind the config flag `badge.forceDbus` and uses the `gdbus` CLI, not a D-Bus library (`dbus-next` was dropped, see the plan's Decisions):
 
-```js
-// core/badge-dbus.js: fallback only
-const dbus = require('dbus-next');
-const bus = dbus.sessionBus();
-function setLauncherCount(desktopId, n) {
-  bus.send(dbus.Message.newSignal(
-    '/com/canonical/unity/launcherentry/1', 'com.canonical.Unity.LauncherEntry', 'Update',
-    'sa{sv}', [`application://${desktopId}`, {
-      count: new dbus.Variant('x', n),
-      'count-visible': new dbus.Variant('b', n > 0),
-    }]));
-}
+```sh
+gdbus emit --session --object-path /com/canonical/unity/launcherentry/1 \
+  --signal com.canonical.Unity.LauncherEntry.Update \
+  "'application://pwa4linux-teams.desktop'" "{'count': <int64 3>, 'count-visible': <true>}"
 ```
 
 The desktop ID must match the installed `.desktop` file name exactly. Set it with `app.setDesktopName()` or the `desktopName` field in `package.json`.
@@ -156,7 +148,7 @@ The desktop ID must match the installed `.desktop` file name exactly. Set it wit
 
 **Where the count comes from**, configurable per app:
 - `title`: regex over the page title, e.g. `^\((\d+)\)`. ⚠️ verify Teams v2's current title format.
-- `appBadge`: the page calls `navigator.setAppBadge()`. Electron forwards the Badging API to the app badge (⚠️ verify), so with Electron ≥ 44 this might need no extra code.
+- `appBadge`: the page calls `navigator.setAppBadge()`. ✅ **Verified 2026-11-29** (Electron 45.5, Linux): Electron forwards the Badging API to the app badge. `setAppBadge(5)` makes `app.getBadgeCount()` return 5, `clearAppBadge()` and `setAppBadge(0)` return it to 0, and the no-argument "flag" form leaves the count unchanged. The forwarding has no event, though, so the main process can't learn the count for the tray overlay. pwa4linux therefore replaces `navigator.setAppBadge`/`clearAppBadge` in the page's main world (preload, `contextBridge.executeInMainWorld`) and relays the calls over IPC. This happens whatever `badge.source` is, so only the configured source sets the badge (with `source: "none"` the page can't set one either). Calls from service workers bypass the shim and still reach the launcher through Electron directly.
 - `dom`: a CSS selector read by a preload script, as a last resort for apps that expose the count only in the DOM. Outlook may need this (⚠️ verify what Outlook web exposes).
 
 ### 3.4 Wayland vs. X11
@@ -367,7 +359,7 @@ Users can override any key in `~/.config/pwa4linux/<id>.json`. The usual reason 
 |---|---|---|
 | Runtime | Electron, latest stable, **≥ 44** | Native Wayland (≥ 38), libunity-free badges (≥ 44) |
 | Tray | `Tray` | SNI on Linux |
-| Badge | `app.setBadgeCount()` + `dbus-next` fallback + tray icon overlay | §3.3 |
+| Badge | `app.setBadgeCount()` + `gdbus` fallback + tray icon overlay | §3.3 |
 | Notifications | Web Notification API, passed through by Electron | Needs the permission grant |
 | Screen share | `setDisplayMediaRequestHandler` + portal/PipeWire | §3.6 |
 | Packaging | electron-builder (AppImage, deb, rpm) + flatpak-builder manifest | §8 |

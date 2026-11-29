@@ -16,6 +16,10 @@ export interface MainWindowOptions {
   closeToTray: boolean;
   /** Create the window without showing it (startInTray, --hidden). */
   hidden: boolean;
+  /** Absolute path of the compiled preload script. */
+  preload: string;
+  /** Passed to the preload as process.argv entries. */
+  preloadArguments: string[];
 }
 
 let isQuitting = false;
@@ -73,6 +77,8 @@ export function createMainWindow({
   config,
   closeToTray,
   hidden,
+  preload,
+  preloadArguments,
 }: MainWindowOptions): BrowserWindow {
   const { window: size } = config;
   // Positions are meaningless on Wayland: the compositor places windows (§3.4).
@@ -97,6 +103,8 @@ export function createMainWindow({
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      preload,
+      additionalArguments: preloadArguments,
       // Notifications and calls must keep working while the window is hidden (§7).
       backgroundThrottling: false,
     },

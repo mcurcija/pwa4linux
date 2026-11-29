@@ -40,14 +40,15 @@ pwa4linux/
 │   ├── icon.ts              # PURE: raster icon for nativeImage
 │   ├── badge/
 │   │   ├── sources.ts       # PURE: title regex parser; appBadge/dom adapters
-│   │   ├── launcher.ts      # app.setBadgeCount + dbus-next fallback
-│   │   └── overlay.ts       # tray icon with count drawn on it
+│   │   ├── launcher.ts      # app.setBadgeCount + gdbus LauncherEntry fallback
+│   │   ├── overlay.ts       # PURE: count drawn onto the tray icon bitmap
+│   │   └── install.ts       # wires the configured source into launcher + tray
 │   ├── permissions.ts       # permission request/check handlers
 │   ├── screenshare.ts       # setDisplayMediaRequestHandler (+ X11 picker)
 │   ├── protocols.ts         # PURE: protocol URL → https URL templating
 │   ├── desktop-entry.ts     # PURE: render .desktop file text
 │   ├── autostart.ts         # ~/.config/autostart/<id>.desktop
-│   └── preload.ts           # minimal: DOM badge hook via contextBridge
+│   └── preload.ts           # minimal: setAppBadge shim + DOM badge observer
 ├── apps/                    # bundled app configs + icons
 │   ├── teams.json  outlook.json  icons/
 ├── test/                    # vitest (pure modules only)
@@ -155,9 +156,18 @@ Done (2026-11-29), manual checks still open:
   - `title`: regex from config, pure and tested
   - `appBadge`: check whether Electron already forwards `navigator.setAppBadge` (⚠️). If not, inject a main-world shim that relays to IPC
   - `dom`: preload `MutationObserver` on a selector, throttled
-- `badge/launcher.ts`: `app.setBadgeCount(n)`. A `dbus-next` LauncherEntry fallback behind config `badge.forceDbus` (§3.3).
+- `badge/launcher.ts`: `app.setBadgeCount(n)`. A LauncherEntry fallback behind config `badge.forceDbus` (§3.3), via `gdbus emit` (see Decisions).
 - `badge/overlay.ts`: tray icon with the count drawn on it (pre-rendered digits composited with `nativeImage`, or an offscreen canvas), plus the tooltip "Teams: 3 unread".
 - Find the real badge source for Teams v2 and Outlook (⚠️) and put it in the app configs.
+
+Done (2026-11-29), manual checks and the Teams/Outlook source still open:
+- `navigator.setAppBadge` ✅: Electron 45.5 forwards it to the app badge count itself (§3.3). The preload replaces it anyway (`contextBridge.executeInMainWorld`) and relays to IPC, because the main process needs the count for the tray overlay and must be the only writer. Calls from service workers bypass the shim.
+- Pure modules: `badge/sources.ts` (title regex, DOM text, `setAppBadge` value validation, overlay label, tooltip), `badge/overlay.ts` (draws a red pill with `1`…`9`/`9+`, or a dot for the flag form, onto the BGRA bitmap from `nativeImage.toBitmap()`: built-in 5×7 font, 4×4 supersampled, no assets or canvas), `launcherEntryArgs` in `badge/launcher.ts`.
+- `badge/install.ts` takes updates only from the main frame of the main window, coalesces them (100 ms), drops repeats and clears the launcher badge when the window closes. In dev (`!app.isPackaged`) it logs every source, including the ones `badge.source` ignores (`pwa4linux: badge title "(3) Chat | …" → 3`). That log is how to find the Teams/Outlook source.
+- `dom` source: the preload gets the selector via `additionalArguments`, observes the document and sends the selector's text at most once a second; main parses the first digit run.
+- The flag form shows a dot on the tray and clears the launcher count (LauncherEntry has no flag state). Tooltip: "Microsoft Teams: 3 unread" / "…: new activity".
+- The dev hotkey Ctrl+Shift+B now cycles 3, 42, flag, 0 through the same path, so it also drives the tray overlay.
+- Teams v2 / Outlook source (⚠️): needs a signed-in session. Run `npm start -- --app=teams`, get a chat message, and look at the `pwa4linux: badge …` lines. Teams keeps `source: "title"` until then; Outlook keeps the default `appBadge`.
 
 ## Phase 6: Notifications, permissions, calls (1–2 days)
 
@@ -210,8 +220,8 @@ Done (2026-11-29), manual checks still open:
 | Wayland app_id / WM_CLASS derivation (§3.4) | Phase 1: ✅ `setDesktopName` sets both; own taskbar entry + pinning on KDE (2026-11-29). GNOME/X11 in checklist |
 | Reverse-DNS desktop id for portals/Flatpak (§3.4) | Phase 7/8 |
 | `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1: ✅ works on KDE Wayland (2026-11-29) |
-| Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5 |
-| Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5 |
+| Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5: ✅ yes, count and clear; flag form ignored on Linux. Shimmed anyway for the overlay (2026-11-29) |
+| Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5: open, needs a signed-in check using the dev badge log |
 | Notification click hook | Phase 6 |
 | XFCE / COSMIC tray & badge (§3.2, §3.3) | Phase 8 (VM test) |
 | Flatpak D-Bus names for badge (§8), Flathub multi-desktop policy | Phase 9 |
