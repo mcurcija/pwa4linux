@@ -43,7 +43,10 @@ const config: Configuration = {
     maintainer: 'Mario Curcija <mcurcija@users.noreply.github.com>',
     // The runtime's own entry: `pwa4linux` without --app only prints an error, so keep it
     // out of menus. The apps have their own launchers.
-    desktop: { entry: { NoDisplay: 'true' } },
+    // StartupWMClass must not be `pwa4linux` (electron-builder's default): every app
+    // window has that resource name, and Plasma's task manager falls back to matching
+    // StartupWMClass against it, so all apps grouped under this entry with the default icon.
+    desktop: { entry: { NoDisplay: 'true', StartupWMClass: `${productName}-runtime` } },
   },
   deb: { fpm: systemFiles },
   rpm: { fpm: systemFiles },

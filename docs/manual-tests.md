@@ -14,7 +14,8 @@ Before using real accounts, run `pwa4linux --app=pwademo` and `pwa4linux --app=b
 - [ ] AppImage in `~/Applications`: `install --all` adds both launchers and they start. `uninstall --all` removes them.
 - [ ] AppImage in `~/Downloads` or `/tmp`: `install` warns about the temporary directory.
 - [ ] AppImage replaced by a newer file under the same name: the launchers still start it.
-- [ ] The runtime's own `pwa4linux.desktop` doesn't show up in the menu.
+- [ ] The runtime's own `pwa4linux.desktop` doesn't show up in the menu, and has `StartupWMClass=pwa4linux-runtime`.
+- [ ] Pinning Teams to the taskbar pins only Teams; both taskbar entries show their own icon.
 
 ## Apps
 
