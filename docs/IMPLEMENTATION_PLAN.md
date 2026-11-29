@@ -228,7 +228,7 @@ Done (2026-11-29). Manual: `install --all` ✅ and `mailto:` → Outlook compose
 
 **Done when**: a fresh Fedora VM installs the rpm, runs Teams and Outlook from the app menu, and the full manual checklist passes.
 
-Built (2026-11-29). Still open: the rpm on a fresh Fedora VM, the deb on Ubuntu and the rest of `docs/manual-tests.md`. Locally the AppImage builds and `install --all` from it works. The deb/rpm step needs `libxcrypt-compat` on Fedora (electron-builder's bundled fpm) and runs on Ubuntu in CI.
+Built (2026-11-29). ✅ rpm on Fedora 45 KDE Plasma Wayland (fresh install on the dev machine, not a VM): Teams and Outlook start from the app menu and run, each taskbar entry shows its own icon, and pinning is separate per app. ✅ The AppImage builds and `install --all` from it works. Still open: the rpm on a fresh Fedora VM (the "done when" check), the deb and AppImage on Ubuntu, and the rest of `docs/manual-tests.md`. The deb/rpm step needs `libxcrypt-compat` on Fedora (electron-builder's bundled fpm) and runs on Ubuntu in CI.
 - `packaging/electron-builder.config.ts` (TypeScript, loaded by electron-builder through jiti): AppImage, deb, rpm; `productName` and `executableName` `pwa4linux`, so the runtime lives at `/opt/pwa4linux/pwa4linux`. `npm run dist` builds all three into `release/`, `npm run dist:dir` only the unpacked tree.
 - No asar: icon and config paths go to programs outside Electron (tray host, launchers), which can't read an archive.
 - Deviation: the deb/rpm don't copy the launchers in an after-install script. `npm run system-files` (`system-files.ts`) writes them at build time into `build/linux/share`, through the same `installLauncher` as `pwa4linux install` with `Exec=/opt/pwa4linux/pwa4linux --app=<id> %u`, and the packages map that directory to `/usr/share` via fpm. The package manager then owns the files, so removal cleans up, and electron-builder's default scripts (the `/usr/bin` link, `chrome-sandbox`, the AppArmor profile, `update-desktop-database`) stay in place. The icon cache is refreshed by the distributions' hicolor triggers. Demo apps and the builder's own `~/.config/pwa4linux` overrides are left out (`loadAppConfig` with no `userDir`).
@@ -253,7 +253,7 @@ Built (2026-11-29). Still open: the rpm on a fresh Fedora VM, the deb on Ubuntu 
 
 | Item (analysis §) | Resolved in |
 |---|---|
-| Wayland app_id / WM_CLASS derivation (§3.4) | Phase 1: ✅ `setDesktopName` sets both; own taskbar entry + pinning on KDE (2026-11-29). GNOME/X11 in checklist |
+| Wayland app_id / WM_CLASS derivation (§3.4) | Phase 1: ✅ `setDesktopName` sets both; own taskbar entry + pinning on KDE (2026-11-29), also from the rpm once the runtime entry's `StartupWMClass` was changed (Phase 8). GNOME/X11 in checklist |
 | Reverse-DNS desktop id for portals/Flatpak (§3.4) | Phase 7: decided to keep `pwa4linux-<id>`; revisit for Flatpak/GlobalShortcuts (Phase 8/9) |
 | `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1: ✅ works on KDE Wayland (2026-11-29) |
 | Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5: ✅ yes, count and clear; flag form ignored on Linux. Shimmed anyway for the overlay (2026-11-29) |

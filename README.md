@@ -39,7 +39,7 @@ pwa4linux fills that gap. It works for any web app, because each app is just a J
 | Protocol handlers (`msteams:`, `mailto:`), opt-in default handler | 🧪 built, manual check open |
 | Autostart | 🧪 built, manual check open |
 | Native Wayland (Electron ≥ 38 default) | ✅ via Electron |
-| Packages: AppImage, deb, rpm | 🧪 built, manual check open |
+| Packages: AppImage, deb, rpm | ✅ rpm on Fedora KDE; deb and AppImage checks open |
 | Flatpak | 📋 planned |
 | `pwa4linux add <url>`: build a config from a site's web app manifest | 💭 later |
 
