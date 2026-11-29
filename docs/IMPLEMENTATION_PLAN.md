@@ -94,6 +94,7 @@ Write the results into the analysis (§3.4) and remove the matching ⚠️ marke
 
 - `config/schema.ts`: zod schema matching §5.3, with defaults (tray on, closeToTray on, size 1280×800, …).
 - `config/load.ts`: bundled `apps/<id>.json` + optional user override, deep-merged and validated, with readable errors (`teams.json: badge.pattern: invalid regex`).
+- Consider a shared user file for all apps (e.g. `~/.config/pwa4linux/defaults.json`): an organisation IdP such as `oidc.silverfort.com` is needed by Teams and Outlook alike, and the Phase 1 spike had to repeat it in `teams.json` and `outlook.json`.
 - `apps/teams.json` and `apps/outlook.json` with real domains (§5.3), plus icons (SVG and 256 px PNG).
 - Generate `apps/schema.json` from zod for editor completion.
 - **Tests**: merge precedence, defaults, invalid regex, unknown app id.
@@ -181,8 +182,9 @@ Write the results into the analysis (§3.4) and remove the matching ⚠️ marke
 
 | Item (analysis §) | Resolved in |
 |---|---|
-| Wayland app_id / WM_CLASS derivation (§3.4) | Phase 1 |
-| `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1 |
+| Wayland app_id / WM_CLASS derivation (§3.4) | Phase 1: ✅ `setDesktopName` sets both; own taskbar entry + pinning on KDE (2026-11-29). GNOME/X11 in checklist |
+| Reverse-DNS desktop id for portals/Flatpak (§3.4) | Phase 7/8 |
+| `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1: ✅ works on KDE Wayland (2026-11-29) |
 | Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5 |
 | Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5 |
 | Notification click hook | Phase 6 |
