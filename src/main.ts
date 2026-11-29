@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, Menu, session } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -17,13 +17,18 @@ import { ConfigError, loadAppConfig } from './config/load';
 import type { AppConfig } from './config/schema';
 import { desktopId } from './desktop-entry';
 import { rasterIcon } from './icon';
+import { installNotificationClicks } from './notifications';
+import { installPermissions } from './permissions';
 import { installUrlPolicy } from './policy/install';
 import { allowedDomains } from './policy/url';
+import { installScreenshare } from './screenshare/install';
 import { createTray } from './tray';
 import { detectTrayHost } from './tray-host';
 import { createMainWindow, showWindow } from './window';
+import { isWayland } from './window-state';
 
-// Per-app identity, single instance, validated config, URL policy, window, tray and badge.
+// Per-app identity, single instance, validated config, URL policy, permissions, window, tray,
+// badge, notifications and screen sharing.
 
 function fail(message: string): never {
   console.error(`pwa4linux: ${message}`);
@@ -99,7 +104,26 @@ function autostartTarget(): { configHome: string; app: AutostartApp; runtime: Ru
   };
 }
 
+/** Permissions, notification clicks and screen sharing (§3.5–3.7), before any page loads. */
+function installWebHandlers(): void {
+  const debug = !app.isPackaged;
+  const ses = session.defaultSession;
+  const allow = installPermissions(
+    ses,
+    { granted: new Set(config.permissions), domains: allowedDomains(config) },
+    debug,
+  );
+  installScreenshare(ses, {
+    appName: config.name,
+    wayland: isWayland(app.commandLine.getSwitchValue('ozone-platform'), process.env),
+    allow,
+  });
+  installNotificationClicks();
+}
+
 async function ready(): Promise<void> {
+  // Electron grants every permission until a handler is set, so this comes first.
+  installWebHandlers();
   if (!app.isPackaged) installDevBadgeHotkey();
 
   // Without an SNI host nobody could bring a hidden window back, so never hide (§3.2).
