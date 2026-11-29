@@ -160,7 +160,7 @@ What still matters:
 - **Window identity**: the Wayland `app_id` and the X11 `WM_CLASS` must match the `.desktop` file (`StartupWMClass`). If they don't, the badge, icon and taskbar grouping break. This is the biggest open risk for the shared-runtime model (§5.1).
   - ✅ **Verified 2026-11-29** (Electron 45.5, Fedora KDE Plasma Wayland): calling `app.setDesktopName('pwa4linux-<id>.desktop')` before `ready` sets the Wayland `app_id` to `pwa4linux-<id>` (measured with `WAYLAND_DEBUG=1`, `xdg_toplevel.set_app_id`). With `--ozone-platform=x11` it also sets `WM_CLASS` to `pwa4linux-<id>` (`xprop`). One runtime can therefore give each app its own identity at runtime.
   - Without `setDesktopName`, neither `--class=…` nor `CHROME_DESKTOP=…` changes the Wayland `app_id`: it stays at `package.json` `desktopName` (`pwa4linux`). Don't rely on them.
-  - Electron 45's docs for `setDesktopName` recommend a reverse-DNS id, because portals increasingly resolve the app id to a `.desktop` file (GNOME 50 rejects `globalShortcut` binds, `xdg-desktop-portal` ≥ 1.21 refuses sessions for unknown ids). `pwa4linux-<id>` does match an installed `.desktop` file, but a reverse-DNS id such as `io.github.pwa4linux.<id>` may be needed for Flatpak and GlobalShortcuts. ⚠️ decide before Phase 7/8.
+  - Electron 45's docs for `setDesktopName` recommend a reverse-DNS id, because portals increasingly resolve the app id to a `.desktop` file (GNOME 50 rejects `globalShortcut` binds, `xdg-desktop-portal` ≥ 1.21 refuses sessions for unknown ids). `pwa4linux-<id>` does match an installed `.desktop` file, but a reverse-DNS id such as `io.github.pwa4linux.<id>` may be needed for Flatpak and GlobalShortcuts. **Decided 2026-11-29 (Phase 7): keep `pwa4linux-<id>`.** It works on KDE, and changing it would move pinned entries and autostart files. Revisit when Flatpak or GlobalShortcuts (Phase 8/9) actually require reverse-DNS.
   - ✅ Verified on KDE Plasma Wayland: each app gets its own taskbar entry and pinning works. Still open: GNOME and an X11 session (manual checklist).
 - `BrowserWindow.setPosition()` and saved window *positions* don't work on Wayland. Restore the size only.
 - Screen sharing goes through `xdg-desktop-portal` + PipeWire (§3.6).
@@ -226,6 +226,7 @@ app.userAgentFallback = app.userAgentFallback
 - Map protocols to URLs through templates in config, e.g.:
   - `msteams:/l/meetup-join/…` → `https://teams.microsoft.com/l/meetup-join/…`
   - `mailto:a@b?subject=x` → `https://outlook.office.com/mail/deeplink/compose?to=a@b&subject=x`
+- Implemented in Phase 7 (`src/protocols.ts`). Template placeholders: `{path}` (what follows `scheme:` as an absolute path; the authority of `scheme://host/…` is dropped), `{url}` (the whole link, percent-encoded) and, for `mailto:`, `{to}`, `{cc}`, `{bcc}`, `{subject}`, `{body}` (RFC 6068, decoded, then percent-encoded). Placeholders may not appear in the template's host, and a resolved URL that leaves the app's domains is refused, so a crafted link can't load a foreign page inside the app. A protocol's `open: "window"` opens the link in a window of its own (Outlook compose) instead of the main window.
 - **Autostart**: Electron's `setLoginItemSettings` doesn't support Linux. Write `~/.config/autostart/<id>.desktop` ourselves, or use the Background portal under Flatpak. Combine with `startInTray`.
 
 ```js

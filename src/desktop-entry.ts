@@ -14,7 +14,11 @@ export interface DesktopEntry {
   urlArg?: boolean;
   icon: string;
   comment?: string;
+  /** URL schemes to declare as `x-scheme-handler/<scheme>` (§3.9). Never set as default. */
+  schemes?: readonly string[];
 }
+
+const SCHEME = /^[a-z][a-z0-9+.-]*$/;
 
 // Characters that force an Exec argument to be quoted (spec: "Exec key").
 const RESERVED = /[\s"'\\><~|&;$*?#()`]/;
@@ -47,6 +51,10 @@ export function renderDesktopEntry(entry: DesktopEntry): string {
   const id = desktopId(entry.appId);
   const fieldCodes = entry.urlArg === false ? [] : ['%u'];
   const exec = [...entry.exec.map(quoteExecArg), ...fieldCodes].join(' ');
+  const schemes = entry.schemes ?? [];
+  for (const scheme of schemes) {
+    if (!SCHEME.test(scheme)) throw new Error(`Invalid URL scheme: ${JSON.stringify(scheme)}`);
+  }
   const lines = [
     '[Desktop Entry]',
     'Type=Application',
@@ -58,6 +66,9 @@ export function renderDesktopEntry(entry: DesktopEntry): string {
     'StartupNotify=true',
     'Terminal=false',
     'Categories=Network;',
+    ...(schemes.length > 0
+      ? [`MimeType=${schemes.map((s) => `x-scheme-handler/${s};`).join('')}`]
+      : []),
     `X-Pwa4linux-App=${entry.appId}`,
   ];
   return lines.join('\n') + '\n';

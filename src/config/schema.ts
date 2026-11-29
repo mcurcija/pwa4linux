@@ -2,6 +2,7 @@
 // apps/schema.json is generated from this file: `npm run schema`.
 
 import { z } from 'zod';
+import { RESERVED_SCHEMES, templateProblem } from '../protocols';
 
 /** Same rule as parseCli: app ids become file paths. */
 export const APP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -143,9 +144,24 @@ const badge = z
 const protocol = z.strictObject({
   scheme: z
     .string()
-    .regex(/^[a-z][a-z0-9+.-]*$/, { error: 'expected a URL scheme such as msteams' }),
-  /** URL template for the protocol link; placeholders are defined in Phase 7 (§3.9). */
-  template: z.string().min(1),
+    .toLowerCase()
+    .regex(/^[a-z][a-z0-9+.-]*$/, { error: 'expected a URL scheme such as msteams' })
+    .refine((s) => !RESERVED_SCHEMES.has(s), { error: 'reserved for the browser' }),
+  /**
+   * http(s) URL for a link of this scheme, with placeholders {path}, {url} and, for mailto,
+   * {to}, {cc}, {bcc}, {subject}, {body} (src/protocols.ts). It must stay on the app's
+   * domains, or links are refused.
+   */
+  template: z
+    .string()
+    .min(1)
+    .check((ctx) => {
+      const problem = templateProblem(ctx.value);
+      if (problem !== undefined)
+        ctx.issues.push({ code: 'custom', input: ctx.value, message: problem });
+    }),
+  /** Open the link in the main window (default) or in a window of its own, e.g. compose. */
+  open: z.enum(['main', 'window']).default('main'),
 });
 
 export const appConfigSchema = z.strictObject({
@@ -169,8 +185,27 @@ export const appConfigSchema = z.strictObject({
   window: windowSize.prefault({}),
   tray: tray.prefault({}),
   badge: badge.prefault({}),
-  protocols: z.array(protocol).default([]),
+  /** Link schemes this app handles; the launcher declares them as MimeType (§3.9). */
+  protocols: z
+    .array(protocol)
+    .default([])
+    .check((ctx) => {
+      const seen = new Set<string>();
+      ctx.value.forEach((p, i) => {
+        if (seen.has(p.scheme)) {
+          ctx.issues.push({
+            code: 'custom',
+            input: ctx.value,
+            path: [i, 'scheme'],
+            message: `duplicate scheme ${p.scheme}`,
+          });
+        }
+        seen.add(p.scheme);
+      });
+    }),
   autostart: z.boolean().default(false),
+  /** A test app: `pwa4linux install --all` skips it, installing it by name still works. */
+  demo: z.boolean().default(false),
 });
 
 /** A fully validated app config with all defaults applied. */
@@ -186,6 +221,7 @@ export const APP_SPECIFIC_KEYS: ReadonlySet<string> = new Set([
   'startUrl',
   'icon',
   'protocols',
+  'demo',
 ]);
 
 /** Text of apps/schema.json, the JSON Schema for editor completion in apps/*.json. */

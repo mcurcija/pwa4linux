@@ -2,5 +2,6 @@
   "$schema": "./schema.json",
   "id": "pwademo",
   "name": "PWA Demo (What PWA Can Do Today)",
-  "startUrl": "https://whatpwacando.today/"
+  "startUrl": "https://whatpwacando.today/",
+  "demo": true
 }

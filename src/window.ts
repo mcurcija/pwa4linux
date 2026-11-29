@@ -12,6 +12,8 @@ import {
 
 export interface MainWindowOptions {
   config: AppConfig;
+  /** What to load: the startUrl, or the URL a protocol link resolved to. */
+  url: string;
   /** Whether closing may hide the window: closeToTray is on and a tray host exists. */
   closeToTray: boolean;
   /** Create the window without showing it (startInTray, --hidden). */
@@ -75,6 +77,7 @@ export function showWindow(win: BrowserWindow): void {
 
 export function createMainWindow({
   config,
+  url,
   closeToTray,
   hidden,
   preload,
@@ -125,8 +128,31 @@ export function createMainWindow({
     win.show();
   }
 
-  win.loadURL(config.startUrl).catch((err: Error) => {
-    dialog.showErrorBox(config.name, `Failed to load ${config.startUrl}\n\n${err.message}`);
+  load(win, config, url);
+  return win;
+}
+
+function load(win: BrowserWindow, config: AppConfig, url: string): void {
+  win.loadURL(url).catch((err: Error) => {
+    dialog.showErrorBox(config.name, `Failed to load ${url}\n\n${err.message}`);
   });
+}
+
+/**
+ * A window of its own for a protocol link with `open: "window"`, e.g. an Outlook compose
+ * form for a mailto: link, so the main window keeps its state. Same session and URL
+ * policy as the main window; no preload, so it doesn't report badges.
+ */
+export function createLinkWindow(config: AppConfig, url: string): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1000,
+    height: 760,
+    minWidth: config.window.minWidth,
+    minHeight: config.window.minHeight,
+    title: config.name,
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  load(win, config, url);
   return win;
 }

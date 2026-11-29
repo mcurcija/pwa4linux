@@ -13,10 +13,8 @@ export function bootstrap(config: AppConfig): boolean {
   // userData first: the single-instance lock is keyed on it (§3.9).
   app.setPath('userData', path.join(app.getPath('appData'), 'pwa4linux', appId));
 
-  // Identity experiment (a). Skipped for experiments (b) and (c), see dev-launcher.ts.
-  if (process.env.PWA4LINUX_SKIP_DESKTOP_NAME !== '1') {
-    app.setDesktopName(`${desktopId(appId)}.desktop`);
-  }
+  // Sets both the Wayland app_id and the X11 WM_CLASS (§3.4, verified in Phase 1).
+  app.setDesktopName(`${desktopId(appId)}.desktop`);
 
   // §3.8: before any window exists, so both the HTTP header and navigator.userAgent change.
   const { override, stripTokens } = config.userAgent;
