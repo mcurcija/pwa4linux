@@ -7,7 +7,7 @@ pwa4linux is a generic, config-driven Electron wrapper. Each web app gets its ow
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!WARNING]
-> **Early development.** The project is in Phase 0 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md). Right now it opens a window that loads the configured start URL, and nothing more. The features listed below are planned, not built yet.
+> **Early development.** The project is in Phase 1 of the [implementation plan](docs/IMPLEMENTATION_PLAN.md), the identity spike. Each app gets its own `userData`, single-instance lock and window identity, and links outside the app's domains open in the default browser. The features listed below are planned, not built yet.
 
 ---
 
@@ -65,6 +65,7 @@ npm start -- --app=pwademo   # test target, no login needed
 | `npm test` | Unit tests (vitest) |
 | `npm run lint` / `npm run typecheck` | ESLint / `tsc --noEmit` |
 | `npm run format` | Prettier |
+| `npm run launcher -- install --app=<id>` | Dev only: write `~/.local/share/applications/pwa4linux-<id>.desktop` for this checkout (`uninstall` removes it) |
 | `npm run check` | Lint, format check, typecheck and tests, the same steps CI runs |
 
 ## How it works
@@ -90,7 +91,7 @@ A minimal app config today:
 {
   "id": "teams",
   "name": "Microsoft Teams",
-  "startUrl": "https://teams.microsoft.com/v2/"
+  "startUrl": "https://teams.cloud.microsoft/"
 }
 ```
 

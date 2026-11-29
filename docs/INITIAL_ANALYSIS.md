@@ -51,6 +51,7 @@ Further rules:
 - Install the guard on **every** `webContents`, popups included, via `app.on('web-contents-created')`.
 - Teams and Outlook often open `about:blank` popups and navigate them afterwards. Allow the blank popup. If its first navigation goes outside the allow-list, open that URL externally and close the popup.
 - Pass only `http:`, `https:`, `mailto:` and `tel:` to `openExternal`. That function is a known RCE vector (Electron security checklist #15).
+- Organisation IdPs show up in practice: a Teams sign-in with 2FA navigates to `oidc.silverfort.com` (Silverfort), which must stay in the app. Users add it via `authDomains` in `~/.config/pwa4linux/teams.json` (verified 2026-11-29: without it the IdP page opened in the external browser).
 - Do **not** guard `will-redirect` by default. Server-side SSO redirects to an organisation's own identity provider (Okta, ADFS, …) would break. Let users add such IdP domains in config instead.
 
 ```js
@@ -120,7 +121,7 @@ No XDG or portal standard exists for badges. The de-facto protocol is the `com.c
 
 How `app.setBadgeCount()` behaves depends on the Electron version:
 - **Electron < 44**: it only works when `libunity` is installed and loadable. Most current distros don't ship it, so it **fails silently** in many setups.
-- **Electron ≥ 44**: it was reworked to emit the LauncherEntry signal directly, with no libunity dependency (per the 44.0.0 release notes; ⚠️ verify that it is in the stable release we pin).
+- **Electron ≥ 44**: it was reworked to emit the LauncherEntry signal directly, with no libunity dependency (per the 44.0.0 release notes). ✅ **Verified 2026-11-29** with Electron 45.5 on Fedora KDE Plasma Wayland, libunity not installed: `app.setBadgeCount(n)` shows the count on the right taskbar entry, as long as `setDesktopName` matches the installed `.desktop` file (§3.4).
 
 **Recommendation**: target Electron ≥ 44 and use `app.setBadgeCount()`. Keep a ~20-line `dbus-next` fallback that emits the signal itself, in case a regression or a sandbox quirk breaks it:
 
@@ -162,7 +163,11 @@ The desktop ID must match the installed `.desktop` file name exactly. Set it wit
 
 What still matters:
 - Add an escape hatch: a config/CLI option that re-execs with `--ozone-platform=x11` for users who hit compositor bugs.
-- **Window identity**: the Wayland `app_id` and the X11 `WM_CLASS` must match the `.desktop` file (`StartupWMClass`). If they don't, the badge, icon and taskbar grouping break. This is the biggest open risk for the shared-runtime model (§5.1). ⚠️ verify how Electron derives the Wayland app_id (`desktopName` vs. `--class`).
+- **Window identity**: the Wayland `app_id` and the X11 `WM_CLASS` must match the `.desktop` file (`StartupWMClass`). If they don't, the badge, icon and taskbar grouping break. This is the biggest open risk for the shared-runtime model (§5.1).
+  - ✅ **Verified 2026-11-29** (Electron 45.5, Fedora KDE Plasma Wayland): calling `app.setDesktopName('pwa4linux-<id>.desktop')` before `ready` sets the Wayland `app_id` to `pwa4linux-<id>` (measured with `WAYLAND_DEBUG=1`, `xdg_toplevel.set_app_id`). With `--ozone-platform=x11` it also sets `WM_CLASS` to `pwa4linux-<id>` (`xprop`). One runtime can therefore give each app its own identity at runtime.
+  - Without `setDesktopName`, neither `--class=…` nor `CHROME_DESKTOP=…` changes the Wayland `app_id`: it stays at `package.json` `desktopName` (`pwa4linux`). Don't rely on them.
+  - Electron 45's docs for `setDesktopName` recommend a reverse-DNS id, because portals increasingly resolve the app id to a `.desktop` file (GNOME 50 rejects `globalShortcut` binds, `xdg-desktop-portal` ≥ 1.21 refuses sessions for unknown ids). `pwa4linux-<id>` does match an installed `.desktop` file, but a reverse-DNS id such as `io.github.pwa4linux.<id>` may be needed for Flatpak and GlobalShortcuts. ⚠️ decide before Phase 7/8.
+  - ✅ Verified on KDE Plasma Wayland: each app gets its own taskbar entry and pinning works. Still open: GNOME and an X11 session (manual checklist).
 - `BrowserWindow.setPosition()` and saved window *positions* don't work on Wayland. Restore the size only.
 - Screen sharing goes through `xdg-desktop-portal` + PipeWire (§3.6).
 - Global shortcuts (e.g. push-to-talk) need the GlobalShortcuts portal. ⚠️ verify the Electron flag and its status.
@@ -330,7 +335,7 @@ Tooling: plain Node/JS (or TypeScript via `tsc`) with **electron-builder**. No w
 {
   "id": "teams",
   "name": "Microsoft Teams",
-  "startUrl": "https://teams.microsoft.com/v2/",
+  "startUrl": "https://teams.cloud.microsoft/",
   "icon": "icons/teams.svg",
   "internalDomains": ["teams.microsoft.com", "teams.cloud.microsoft", "teams.live.com"],
   "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"],
@@ -345,6 +350,8 @@ Tooling: plain Node/JS (or TypeScript via `tsc`) with **electron-builder**. No w
   "autostart": false
 }
 ```
+
+Teams web moved to `teams.cloud.microsoft`: with the old `teams.microsoft.com/v2/` start URL, Teams shows a banner "Teams has a new URL: teams.cloud.microsoft" (seen 2026-11-29). `teams.microsoft.com` stays in `internalDomains` for old links and redirects.
 
 Outlook differs mainly in `startUrl` (`https://outlook.office.com/mail/`), `internalDomains` (`outlook.office.com`, `outlook.office365.com`, `outlook.cloud.microsoft`, `outlook.live.com`), `badge.source` (⚠️ verify) and a `mailto` protocol template.
 

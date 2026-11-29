@@ -1,5 +1,7 @@
 {
   "id": "teams",
   "name": "Microsoft Teams",
-  "startUrl": "https://teams.microsoft.com/v2/"
+  "startUrl": "https://teams.cloud.microsoft/",
+  "internalDomains": ["teams.microsoft.com", "teams.cloud.microsoft", "teams.live.com"],
+  "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"]
 }
