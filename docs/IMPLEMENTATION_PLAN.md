@@ -201,7 +201,7 @@ Done (2026-11-29), manual checks still open:
   - `pwa4linux set-default-mailto outlook`: opt-in. It calls `xdg-mime default …`; the app never takes over a protocol on its own
 - **Manual**: click a Teams meeting link in Firefox and the app opens the meeting; click `mailto:` and Outlook compose opens.
 
-Done (2026-11-29), manual checks still open:
+Done (2026-11-29). Manual: `install --all` ✅ and `mailto:` → Outlook compose ✅. Still open: a Teams meeting link from Firefox.
 - Desktop id stays `pwa4linux-<id>` (decision, §3.4). New config key `demo: true` marks the test apps (`pwademo`, `badgedemo`, `blah`); `install --all` skips them, installing by name still works.
 - `protocols.ts` (pure): `findProtocolArg`, `parseMailto` (RFC 6068, `+` stays literal), `resolveProtocolUrl` and `templateProblem` (used by the schema). Placeholders: `{path}`, `{url}`, `{to}`, `{cc}`, `{bcc}`, `{subject}`, `{body}` (§3.9). The resolved URL must be on the app's domains, or the link is ignored and logged. Schemes such as `http`, `https`, `file` and `javascript` are rejected in the config, and so are duplicates.
 - New protocol key `open`: `main` (default) loads the link in the main window and shows it, `window` opens a separate window. Outlook's `mailto` uses `window` so the inbox keeps its state. A link launch never starts hidden.
