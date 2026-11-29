@@ -11,10 +11,11 @@
 // Replaced by real install/uninstall subcommands in Phase 7.
 
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CliError, parseCli } from './cli';
+import { loadAppConfig } from './config/load';
 import { desktopId, renderDesktopEntry } from './desktop-entry';
 
 type Variant = 'a' | 'b' | 'c';
@@ -26,7 +27,13 @@ function applicationsDir(): string {
   return path.join(dataHome, 'applications');
 }
 
-function findIcon(appId: string): string {
+function configDir(): string {
+  const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  return path.join(configHome, 'pwa4linux');
+}
+
+function findIcon(appId: string, configured: string | undefined): string {
+  if (configured !== undefined) return configured;
   for (const ext of ['svg', 'png']) {
     const file = path.join(repo, 'apps', 'icons', `${appId}.${ext}`);
     if (existsSync(file)) return file;
@@ -72,9 +79,10 @@ function main(argv: readonly string[]): void {
     throw new CliError('Usage: dev-launcher install|uninstall --app=<id> [--variant=a|b|c]');
   }
 
-  const configFile = path.join(repo, 'apps', `${appId}.json`);
-  const config = JSON.parse(readFileSync(configFile, 'utf8')) as { name?: unknown };
-  if (typeof config.name !== 'string') throw new CliError(`${configFile}: missing "name"`);
+  const { config } = loadAppConfig(appId, {
+    appsDir: path.join(repo, 'apps'),
+    userDir: configDir(),
+  });
   if (!existsSync(path.join(repo, 'dist', 'main.js'))) {
     console.warn('Warning: dist/main.js is missing, run `npm run build` before launching.');
   }
@@ -84,7 +92,7 @@ function main(argv: readonly string[]): void {
     name: config.name,
     comment: `${config.name} (pwa4linux dev, variant ${variant})`,
     exec: execLine(appId, variant),
-    icon: findIcon(appId),
+    icon: findIcon(appId, config.icon),
   });
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, text);

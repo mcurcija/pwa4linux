@@ -355,7 +355,7 @@ Teams web moved to `teams.cloud.microsoft`: with the old `teams.microsoft.com/v2
 
 Outlook differs mainly in `startUrl` (`https://outlook.office.com/mail/`), `internalDomains` (`outlook.office.com`, `outlook.office365.com`, `outlook.cloud.microsoft`, `outlook.live.com`), `badge.source` (⚠️ verify) and a `mailto` protocol template.
 
-Users can override any key in `~/.config/pwa4linux/<id>.json`. The usual reason is adding their organisation's IdP to `authDomains`. Validate everything against `apps/_schema.json`.
+Users can override any key in `~/.config/pwa4linux/<id>.json`. The usual reason is adding their organisation's IdP to `authDomains`. Settings for all apps, such as an IdP used by Teams and Outlook alike, go in `~/.config/pwa4linux/defaults.json`. Objects are merged key by key and arrays replace, except the domain lists, which are appended. The zod schema in `src/config/schema.ts` validates the merged result; `apps/schema.json` is generated from it for editor completion.
 
 ---
 
@@ -369,7 +369,7 @@ Users can override any key in `~/.config/pwa4linux/<id>.json`. The usual reason 
 | Notifications | Web Notification API, passed through by Electron | Needs the permission grant |
 | Screen share | `setDisplayMediaRequestHandler` + portal/PipeWire | §3.6 |
 | Packaging | electron-builder (AppImage, deb, rpm) + flatpak-builder manifest | §8 |
-| Config validation | JSON Schema (`ajv`) | |
+| Config validation | zod, with JSON Schema generated from it | Changed from `ajv` in the plan |
 
 ---
 

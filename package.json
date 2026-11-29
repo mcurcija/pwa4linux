@@ -18,7 +18,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
-    "launcher": "npm run build && node dist/dev-launcher.js"
+    "launcher": "npm run build && node dist/dev-launcher.js",
+    "schema": "npm run build && node dist/config/gen-schema.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

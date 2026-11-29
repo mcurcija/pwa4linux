@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Generic placeholder (envelope), not the Microsoft logo. -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#1572c6"/>
+  <rect x="44" y="72" width="168" height="116" rx="16" fill="#fff"/>
+  <path d="M52 84l76 58 76-58" fill="none" stroke="#1572c6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
