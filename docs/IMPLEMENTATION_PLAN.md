@@ -116,6 +116,13 @@ Done (2026-11-29):
 - **Tests**: lookalike domains (`evilmicrosoftonline.com`, `teams.microsoft.com.evil.net`), IP/punycode hosts, `javascript:`/`file:`/`smb:` blocked, auth domains internal.
 - **Manual**: link in a Teams chat, link in an Outlook mail (safelinks), "open in browser" menus, meeting join popup, SharePoint file link.
 
+Done (2026-11-29), manual checks still open:
+- `policy/url.ts` holds every decision: `allowedDomains(cfg)` (startUrl host + internal + auth domains, one list for popups and navigations), `classifyNavigation`, `decideWindowOpen` and `decideNavigation`. `install.ts` only wires them up.
+- Hosts are compared after WHATWG parsing, so case, punycode, `%2e`, `\@` and userinfo tricks are handled by the parser. A trailing dot (`host.`) counts as the same host. IP hosts only match when listed literally.
+- `blob:` URLs whose origin is internal stay in the app (file previews); other blobs, `data:`, `about:` (except a blank popup), `file:`, `javascript:` and unknown schemes such as `msteams:` are blocked and logged.
+- Only popups opened blank are closed when their first navigation leaves the app; they are tracked through `did-create-window`, so the main window is never closed by the policy. Allowed popups get `autoHideMenuBar`.
+- `will-redirect` stays unguarded (§3.1), and so do subframes (`will-navigate` fires for the main frame only).
+
 ## Phase 4: Window & tray (1–2 days)
 
 - `window.ts`:

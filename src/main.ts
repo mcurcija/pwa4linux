@@ -5,14 +5,10 @@ import { CliError, parseCli } from './cli';
 import { ConfigError, loadAppConfig } from './config/load';
 import type { AppConfig } from './config/schema';
 import { installUrlPolicy } from './policy/install';
+import { allowedDomains } from './policy/url';
 
-// Per-app identity, single instance, validated config and a minimal URL policy.
-// The full URL policy (Phase 3) and window/tray (Phase 4) follow.
-
-/** Start URL host plus the configured internal and auth domains (§3.1). */
-function allowedDomains(cfg: AppConfig): string[] {
-  return [new URL(cfg.startUrl).hostname, ...cfg.internalDomains, ...cfg.authDomains];
-}
+// Per-app identity, single instance, validated config and the URL policy.
+// Window/tray (Phase 4) follow.
 
 function fail(message: string): never {
   console.error(`pwa4linux: ${message}`);
