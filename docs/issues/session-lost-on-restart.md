@@ -1,6 +1,6 @@
 # Issue: Microsoft sign-in does not survive a restart
 
-- **Status:** fixed in code (`persistSessionCookies`, `src/session-cookies.ts`, analysis §3.8.1). Verified 2026-11-30: Teams (dev build) stays signed in after an immediate restart. Still open: Outlook, next morning, sign-out
+- **Status:** fixed in code (`persistSessionCookies`, `src/session-cookies.ts`, analysis §3.8.1). Verified 2026-11-30: Teams and Outlook (dev build) stay signed in after an immediate restart. Still open: next morning, sign-out
 - **Found:** 2026-11-30, manual checklist item "Sign-in works for Teams and Outlook. The session survives a restart." (`docs/manual-tests.md`)
 - **Environment:** pwa4linux 0.1.0 rpm (`/opt/pwa4linux`), Fedora KDE Plasma on Wayland, work/school (Entra ID) account with Seamless SSO (`autologon.microsoftazuread-sso.com`)
 
