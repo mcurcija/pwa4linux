@@ -92,6 +92,7 @@ On first start, each app asks you to sign in once. Its session is kept in `~/.co
 
 - **FIDO2 security keys and passkeys** don't work: Electron has no WebAuthn UI on Linux. Use an authenticator app, MFA push or a one-time code instead.
 - **Conditional Access with "compliant device" or Intune policies** needs the Microsoft Identity Broker, which pwa4linux doesn't integrate. If your tenant requires it, sign-in is blocked. Password, MFA and TOTP sign-in work.
+- **Staying signed in:** Microsoft keeps the sign-in in session cookies, which Electron drops on quit. Teams and Outlook set `"persistSessionCookies": true`, so those cookies are kept for 30 days, as Chrome does with "Continue where you left off". This also applies if your organisation turned off "Stay signed in?". Set it to `false` in `~/.config/pwa4linux/<id>.json` to sign in on every start.
 - **Your organisation's own sign-in page** (an IdP such as Okta, ADFS or Silverfort) opens in your browser unless it is listed in `authDomains`, which breaks sign-in. See [How it works](#how-it-works) for adding it.
 
 ## Getting started (development)

@@ -219,6 +219,14 @@ app.userAgentFallback = app.userAgentFallback
   .replace(new RegExp(`\\s${app.getName()}/\\S+`), '');
 ```
 
+### 3.8.1 Keeping the sign-in across restarts
+
+Found 2026-11-30 (`docs/issues/session-lost-on-restart.md`): after a quit and an immediate restart, Teams and Outlook asked for the password and 2FA again. Electron drops **session cookies** (no expiry) on quit, and Chrome only keeps them through "Continue where you left off", which Electron lacks. Microsoft depends on them twice: the Entra ID session itself is the session cookie `ESTSAUTH` (`ESTSAUTHPERSISTENT` only remembers the account for the picker when "Stay signed in?" is hidden or answered No), and msal-browser v4 encrypts its Local Storage token cache with a key kept in a session cookie, so the cached tokens are unreadable after a restart.
+
+Fix (`src/session-cookies.ts`, wired in `installWebHandlers()`): with `persistSessionCookies: true` (set for Teams and Outlook), every session cookie set on an allowed domain (internal plus auth domains, matched as in §3.1) is set again with `cookies.set()` and an expiry of now + 30 days, keeping `secure`, `httpOnly`, `sameSite` and `path`. Host-only and `__Host-` cookies are set without `domain`. The copy is persistent, so its own `changed` event is ignored. When the site removes a session cookie (sign-out), the copy is removed again, in case our `set` was still in flight. Cookies on parent domains outside the allow-list are not touched.
+
+Trade-off: a tenant that chose "never keep the browser session" (KMSI off, or Conditional Access "persistent browser session: never") is overridden on this client, as Chrome's session restore does. Server-side limits such as sign-in frequency still apply. That is why it is an explicit per-app option. ⚠️ Manual check open: an immediate restart and one the next morning. In a dev run, `session cookie set <name>` lines show which cookies were persisted (names only).
+
 ### 3.9 Single instance, protocol handlers, autostart
 
 - **Single instance per app**: Electron's lock is keyed on the `userData` directory. Call `app.setPath('userData', …/pwa4linux/<appId>)` **before** `requestSingleInstanceLock()`. Each wrapped app then gets its own instance, cookies and storage, even on a shared runtime.
@@ -348,7 +356,8 @@ Tooling: plain Node/JS (or TypeScript via `tsc`) with **electron-builder**. No w
   "protocols": [
     { "scheme": "msteams", "template": "https://teams.microsoft.com{path}" }
   ],
-  "autostart": false
+  "autostart": false,
+  "persistSessionCookies": true
 }
 ```
 

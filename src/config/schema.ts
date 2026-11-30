@@ -204,6 +204,12 @@ export const appConfigSchema = z.strictObject({
       });
     }),
   autostart: z.boolean().default(false),
+  /**
+   * Keep session cookies on the app's domains across restarts, like Chrome's "Continue where
+   * you left off" (§3.8.1). Without it Microsoft sign-ins are lost on quit. It gets around
+   * a tenant's "don't keep me signed in" choice on this client.
+   */
+  persistSessionCookies: z.boolean().default(false),
   /** A test app: `pwa4linux install --all` skips it, installing it by name still works. */
   demo: z.boolean().default(false),
 });
