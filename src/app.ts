@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, session } from 'electron';
+import { app, BrowserWindow, Menu, session, type Session } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -24,6 +24,7 @@ import { installUrlPolicy } from './policy/install';
 import { allowedDomains } from './policy/url';
 import { findProtocolArg, resolveProtocolUrl, type Protocol } from './protocols';
 import { installScreenshare } from './screenshare/install';
+import { decideCookieChange } from './session-cookies';
 import { createTray } from './tray';
 import { detectTrayHost } from './tray-host';
 import { createLinkWindow, createMainWindow, showWindow } from './window';
@@ -155,6 +156,25 @@ function installWebHandlers(): void {
     allow,
   });
   installNotificationClicks();
+  if (config.persistSessionCookies) installSessionCookies(ses, debug);
+}
+
+/** Re-sets session cookies as persistent ones so the sign-in survives a restart (§3.8.1). */
+function installSessionCookies(ses: Session, debug: boolean): void {
+  const domains = allowedDomains(config);
+  ses.cookies.on('changed', (_event, cookie, cause, removed) => {
+    const action = decideCookieChange(cookie, cause, removed, domains, Date.now() / 1000);
+    if (!action) return;
+    const done =
+      action.kind === 'set'
+        ? ses.cookies.set(action.details)
+        : ses.cookies.remove(action.url, action.name);
+    // Names only: the values are credentials.
+    if (debug) console.log(`pwa4linux: session cookie ${action.kind} ${cookie.name} (${cause})`);
+    done.catch((err: Error) => {
+      console.warn(`pwa4linux: could not ${action.kind} cookie ${cookie.name}: ${err.message}`);
+    });
+  });
 }
 
 async function ready(): Promise<void> {

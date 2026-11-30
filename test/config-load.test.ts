@@ -64,6 +64,7 @@ describe('defaults', () => {
       badge: { source: 'appBadge', trayOverlay: true, forceDbus: false },
       protocols: [],
       autostart: false,
+      persistSessionCookies: false,
       demo: false,
     });
   });

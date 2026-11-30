@@ -216,6 +216,10 @@
       "default": false,
       "type": "boolean"
     },
+    "persistSessionCookies": {
+      "default": false,
+      "type": "boolean"
+    },
     "demo": {
       "default": false,
       "type": "boolean"
