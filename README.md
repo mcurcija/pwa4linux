@@ -11,6 +11,22 @@ pwa4linux is a generic, config-driven Electron wrapper. Each web app gets its ow
 
 ---
 
+## Quick start
+
+1. Download the rpm or deb from the [latest release](https://github.com/mcurcija/pwa4linux/releases) and install it:
+
+   ```sh
+   sudo dnf install ./pwa4linux-*.x86_64.rpm     # Fedora, openSUSE
+   sudo apt install ./pwa4linux_*_amd64.deb      # Debian, Ubuntu
+   ```
+
+   No root? Use the [AppImage](#appimage).
+2. Start **Microsoft Teams** or **Microsoft Outlook** from your app menu.
+3. Sign in once. The session is kept, so the next start opens signed in.
+
+> [!IMPORTANT]
+> **Company account with MFA through Silverfort, Okta, ADFS or a similar IdP?** Add the IdP's host to `authDomains` first, or its page opens in your browser and sign-in never finishes. See [Company sign-in (MFA, IdP)](#company-sign-in-mfa-idp).
+
 ## Why?
 
 Firefox can't install PWAs natively. Chromium-based browsers can, but on Linux:
@@ -76,9 +92,30 @@ On **Ubuntu 24.04 and later**, AppArmor blocks the unprivileged user namespaces 
 ```sh
 pwa4linux list                         # apps, launchers, link handlers
 pwa4linux set-default-mailto outlook   # opt-in: mailto: links open Outlook compose
+pwa4linux --help                       # all commands
 ```
 
 On first start, each app asks you to sign in once. Its session is kept in `~/.config/pwa4linux/<id>`.
+
+Launchers declare the app's link schemes (`msteams:`, `mailto:`), but pwa4linux never makes itself the default handler on its own; `set-default-mailto` is the opt-in.
+
+### Company sign-in (MFA, IdP)
+
+Many company accounts send MFA through the organisation's own identity provider (IdP), for example **Silverfort**, Okta or ADFS. pwa4linux keeps only known sign-in hosts inside the app (the Microsoft login pages for Teams and Outlook). Any other host counts as an external link, so the IdP page opens in your default browser and the app never finishes signing in.
+
+The fix is a per-user setting: add the IdP's host to `authDomains`.
+
+1. Find the host. Start the sign-in; the page that opens in your browser shows it in the address bar (for Silverfort, typically `oidc.silverfort.com`).
+2. Add it for all apps in `~/.config/pwa4linux/defaults.json`, or for one app in `~/.config/pwa4linux/<id>.json` (e.g. `teams.json`):
+
+   ```json
+   { "authDomains": ["oidc.silverfort.com"] }
+   ```
+
+   The list is appended to the bundled Microsoft hosts, so you don't need to copy them. A host also covers its subdomains.
+3. Quit the app from its tray menu (closing the window only hides it) and start it again.
+
+If the file has a mistake, the app names the file and key, e.g. `~/.config/pwa4linux/teams.json: tray.closeToTay: unknown key`.
 
 ### Desktop requirements
 
@@ -93,9 +130,9 @@ On first start, each app asks you to sign in once. Its session is kept in `~/.co
 - **FIDO2 security keys and passkeys** don't work: Electron has no WebAuthn UI on Linux. Use an authenticator app, MFA push or a one-time code instead.
 - **Conditional Access with "compliant device" or Intune policies** needs the Microsoft Identity Broker, which pwa4linux doesn't integrate. If your tenant requires it, sign-in is blocked. Password, MFA and TOTP sign-in work.
 - **Staying signed in:** Microsoft keeps the sign-in in session cookies, which Electron drops on quit. Teams and Outlook set `"persistSessionCookies": true`, so those cookies are kept for 30 days, as Chrome does with "Continue where you left off". This also applies if your organisation turned off "Stay signed in?". Set it to `false` in `~/.config/pwa4linux/<id>.json` to sign in on every start.
-- **Your organisation's own sign-in page** (an IdP such as Okta, ADFS or Silverfort) opens in your browser unless it is listed in `authDomains`, which breaks sign-in. See [How it works](#how-it-works) for adding it.
+- **Your organisation's own sign-in page** (an IdP such as Okta, ADFS or Silverfort) opens in your browser unless it is listed in `authDomains`, which breaks sign-in. See [Company sign-in (MFA, IdP)](#company-sign-in-mfa-idp).
 
-## Getting started (development)
+## Development
 
 Requirements: Linux, Node.js ≥ 22 (CI uses 24), npm.
 
@@ -148,36 +185,16 @@ flowchart LR
 
 A minimal app config needs only `id`, `name` and `startUrl`; everything else has a default. The full schema (domains, permissions, tray, badge, protocols, …) is in [§5.3 of the analysis](docs/INITIAL_ANALYSIS.md#53-app-config-schema).
 
-To keep your organisation's sign-in page inside the app, add its host to `authDomains`. The lists are appended to the bundled ones:
-
-```jsonc
-// ~/.config/pwa4linux/defaults.json (all apps) or ~/.config/pwa4linux/teams.json
-{ "authDomains": ["oidc.example.com"] }
-```
-
-### Launchers and links
-
-```sh
-pwa4linux install --all            # launchers + icons for Teams and Outlook (demo apps skipped)
-pwa4linux list                     # what is installed, which links each app handles
-pwa4linux set-default-mailto outlook   # opt-in: mailto: links open Outlook compose
-```
-
-Launchers declare the app's link schemes (`msteams:`, `mailto:`), but pwa4linux never makes itself the default handler on its own. In a checkout, run these as `npm start -- install --all` and so on.
-
-Errors name the file and key, e.g. `~/.config/pwa4linux/teams.json: tray.closeToTay: unknown key`.
+User overrides are validated too. The most common one is adding a company IdP to `authDomains`, see [Company sign-in (MFA, IdP)](#company-sign-in-mfa-idp).
 
 ## Known limitations
 
-These follow from Electron and the Linux desktop. The workarounds are under [Install](#install).
+These follow from Electron and the Linux desktop. Each one is explained, with its workaround, under Install:
 
-- **FIDO2 security keys and passkeys** don't work. See [Sign-in limitations](#sign-in-limitations).
-- **Conditional Access / Intune "compliant device"** policies need the Microsoft Identity Broker. Tenants that require it block sign-in.
-- **Tray on stock GNOME** (Fedora, Arch, upstream) needs the *AppIndicator and KStatusNotifierItem Support* extension. Ubuntu ships it by default.
-- **Badges on the stock GNOME dash** don't show. Use Dash-to-Dock or Dash-to-Panel, or rely on the tray icon overlay.
+- Sign-in: FIDO2 keys and passkeys, Intune "compliant device" policies, company IdPs. See [Sign-in limitations](#sign-in-limitations).
+- GNOME tray and badges, screen sharing. See [Desktop requirements](#desktop-requirements).
+- AppImage on Ubuntu ≥ 24.04. See [AppImage](#appimage).
 - **Window position** isn't restored on Wayland, because the compositor decides placement. Window size is restored.
-- **Screen sharing** needs `xdg-desktop-portal` (with the `-gnome`, `-kde` or `-wlr` backend) and PipeWire.
-- **AppImage on Ubuntu ≥ 24.04** doesn't start because of AppArmor's user namespace restriction. Use the deb.
 
 ## Related projects
 
