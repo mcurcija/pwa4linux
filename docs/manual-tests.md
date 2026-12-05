@@ -34,3 +34,4 @@ Before using real accounts, run `pwa4linux --app=pwademo` and `pwa4linux --app=b
 | Date | Version | Environment | Result / notes |
 |---|---|---|---|
 | 2026-11-29 | 0.0.1 (pre-release) | Fedora 45, KDE Plasma, Wayland | rpm fresh install: Teams and Outlook start from the menu and run. Separate taskbar entries with their own icons, pinning separate per app (after the `StartupWMClass=pwa4linux-runtime` fix). Not a fresh VM; other items not run yet. |
+| 2026-12-05 | main after #12 (dev build) | Fedora 45, KDE Plasma, Wayland | Sign-in: Teams and Outlook stay signed in after an immediate restart (2026-11-30) and the next morning; sign-out sticks (#13). |
