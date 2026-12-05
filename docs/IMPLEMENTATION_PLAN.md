@@ -257,7 +257,7 @@ Built (2026-11-29). ✅ rpm on Fedora 45 KDE Plasma Wayland (fresh install on th
 | Reverse-DNS desktop id for portals/Flatpak (§3.4) | Phase 7: decided to keep `pwa4linux-<id>`; revisit for Flatpak/GlobalShortcuts (Phase 8/9) |
 | `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1: ✅ works on KDE Wayland (2026-11-29) |
 | Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5: ✅ yes, count and clear; flag form ignored on Linux. Shimmed anyway for the overlay (2026-11-29) |
-| Sign-in lost on restart (§3.8.1) | Fix after 0.1.0: `persistSessionCookies` re-sets session cookies as persistent. ✅ Teams and Outlook survive an immediate restart (KDE Wayland, 2026-11-30). Sign-out sticks. ⚠️ Open: next morning |
+| Sign-in lost on restart (§3.8.1) | Fix after 0.1.0: `persistSessionCookies` re-sets session cookies as persistent. ✅ Teams and Outlook survive an immediate restart (KDE Wayland, 2026-11-30). Sign-out sticks. ✅ Still signed in the next morning (reported 2026-12-05). Ships in 0.1.1 |
 | Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5: open, needs a signed-in check using the dev badge log |
 | Notification click hook | Phase 6: preload `Notification` wrapper → IPC → show/focus. ⚠️ manual check open, and service-worker notifications aren't covered |
 | XFCE / COSMIC tray & badge (§3.2, §3.3) | Phase 8: open, VM test with the packages |
