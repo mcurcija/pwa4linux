@@ -189,16 +189,12 @@ User overrides are validated too. The most common one is adding a company IdP to
 
 ## Known limitations
 
-These follow from Electron and the Linux desktop. The workarounds are under [Install](#install).
+These follow from Electron and the Linux desktop. Each one is explained, with its workaround, under Install:
 
-- **FIDO2 security keys and passkeys** don't work. See [Sign-in limitations](#sign-in-limitations).
-- **Company IdP / MFA pages** (Silverfort, Okta, ADFS) need their host in `authDomains`. See [Company sign-in (MFA, IdP)](#company-sign-in-mfa-idp).
-- **Conditional Access / Intune "compliant device"** policies need the Microsoft Identity Broker. Tenants that require it block sign-in.
-- **Tray on stock GNOME** (Fedora, Arch, upstream) needs the *AppIndicator and KStatusNotifierItem Support* extension. Ubuntu ships it by default.
-- **Badges on the stock GNOME dash** don't show. Use Dash-to-Dock or Dash-to-Panel, or rely on the tray icon overlay.
+- Sign-in: FIDO2 keys and passkeys, Intune "compliant device" policies, company IdPs. See [Sign-in limitations](#sign-in-limitations).
+- GNOME tray and badges, screen sharing. See [Desktop requirements](#desktop-requirements).
+- AppImage on Ubuntu ≥ 24.04. See [AppImage](#appimage).
 - **Window position** isn't restored on Wayland, because the compositor decides placement. Window size is restored.
-- **Screen sharing** needs `xdg-desktop-portal` (with the `-gnome`, `-kde` or `-wlr` backend) and PipeWire.
-- **AppImage on Ubuntu ≥ 24.04** doesn't start because of AppArmor's user namespace restriction. Use the deb.
 
 ## Related projects
 
