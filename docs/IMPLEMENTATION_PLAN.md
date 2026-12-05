@@ -39,7 +39,8 @@ pwa4linux/
 │   ├── window-state.ts      # PURE: saved state parsing, bounds restore, Wayland detection
 │   ├── tray.ts              # Tray + context menu
 │   ├── tray-host.ts         # SNI host detection via gdbus (output parser is pure)
-│   ├── icon.ts              # PURE: raster icon for nativeImage
+│   ├── icon.ts              # PURE: raster icon for nativeImage, PNG size check
+│   ├── site-icon.ts         # PURE: icons from the site's web app manifest (#15)
 │   ├── badge/
 │   │   ├── sources.ts       # PURE: title regex parser; appBadge/dom adapters
 │   │   ├── launcher.ts      # app.setBadgeCount + gdbus LauncherEntry fallback
