@@ -261,7 +261,7 @@ Built (2026-11-29). ✅ rpm on Fedora 45 KDE Plasma Wayland (fresh install on th
 | `setBadgeCount` without libunity in 45.x (§3.3) | Phase 1: ✅ works on KDE Wayland (2026-11-29) |
 | Electron forwards `navigator.setAppBadge` (§3.3) | Phase 5: ✅ yes, count and clear; flag form ignored on Linux. Shimmed anyway for the overlay (2026-11-29) |
 | Sign-in lost on restart (§3.8.1) | Fix after 0.1.0: `persistSessionCookies` re-sets session cookies as persistent. ✅ Teams and Outlook survive an immediate restart (KDE Wayland, 2026-11-30). Sign-out sticks. ✅ Still signed in the next morning (reported 2026-12-05). Ships in 0.1.1 |
-| Site icons from the web app manifest (§3.10, #15) | After 0.1.1: built. ✅ Teams and Outlook show the site icons in tray, taskbar and menu (dev build, KDE Wayland, 2026-12-06); Outlook adds its manifest link from script, hence the retries. ✅ Also from a locally built rpm, and `siteIcon: false` takes them back (2026-12-06) |
+| Site icons from the web app manifest (§3.10, #15) | Ships in 0.2.0. ✅ Teams and Outlook show the site icons in tray, taskbar and menu (dev build, KDE Wayland, 2026-12-06); Outlook adds its manifest link from script, hence the retries. ✅ Also from a locally built rpm, and `siteIcon: false` takes them back (2026-12-06) |
 | Teams v2 / Outlook badge source (§3.3, §5.3) | Phase 5: open, needs a signed-in check using the dev badge log |
 | Notification click hook | Phase 6: preload `Notification` wrapper → IPC → show/focus. ⚠️ manual check open, and service-worker notifications aren't covered |
 | XFCE / COSMIC tray & badge (§3.2, §3.3) | Phase 8: open, VM test with the packages |
