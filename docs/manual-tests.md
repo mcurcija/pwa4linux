@@ -21,6 +21,7 @@ Before using real accounts, run `pwa4linux --app=pwademo` and `pwa4linux --app=b
 
 - [ ] Two apps show up as separate taskbar entries with the right icons. Pinning works.
 - [ ] Sign-in works for Teams and Outlook. The session survives a restart.
+- [ ] After the first start (Teams and Outlook, signed in), the tray, the taskbar and the app menu show the site's icon; `~/.config/pwa4linux/<id>/site-icons/` holds the PNGs. With `"siteIcon": false` in `~/.config/pwa4linux/<id>.json`, the next start brings the placeholder back.
 - [ ] External links open in the default browser. SSO stays inside the app.
 - [ ] Close → tray; tray Show/Quit work; autostart toggle works. The autostart entry shows the app's icon.
 - [ ] Badge on the taskbar and the tray overlay; it clears at 0.
@@ -35,3 +36,4 @@ Before using real accounts, run `pwa4linux --app=pwademo` and `pwa4linux --app=b
 |---|---|---|---|
 | 2026-11-29 | 0.0.1 (pre-release) | Fedora 45, KDE Plasma, Wayland | rpm fresh install: Teams and Outlook start from the menu and run. Separate taskbar entries with their own icons, pinning separate per app (after the `StartupWMClass=pwa4linux-runtime` fix). Not a fresh VM; other items not run yet. |
 | 2026-12-05 | main after #12 (dev build) | Fedora 45, KDE Plasma, Wayland | Sign-in: Teams and Outlook stay signed in after an immediate restart (2026-11-30) and the next morning; sign-out sticks (#13). |
+| 2026-12-06 | 0.1.1 + site icons (#15), dev build and local rpm | Fedora 45, KDE Plasma, Wayland | Site icons: Teams and Outlook show the downloaded icons in tray, taskbar and menu (Outlook adds its manifest link from script, found by the retries). `"siteIcon": false` in `defaults.json` brings the placeholders back. |

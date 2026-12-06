@@ -2,12 +2,18 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  bestSize,
   checkIconPng,
+  isStale,
+  manifestUrlFrom,
+  parseSiteIconMeta,
+  SITE_ICON_MAX_AGE_MS,
   MAX_ICON_BYTES,
   parseManifestIcons,
   pickIcons,
   type ManifestIcon,
 } from '../src/site-icon';
+import { hostMatches } from '../src/policy/url';
 
 const base = 'https://app.example.com/web/manifest.json';
 const parse = (icons: unknown): ManifestIcon[] =>
@@ -146,5 +152,63 @@ describe('checkIconPng', () => {
 
   it('rejects files over the size limit', () => {
     expect(checkIconPng(png(48, 48, MAX_ICON_BYTES + 1), 48)).toMatch(/^larger than/);
+  });
+});
+
+describe('site icon meta', () => {
+  it('parses what writeSiteIcons stores and rejects anything else', () => {
+    expect(parseSiteIconMeta({ manifestUrl: 'https://a/m.json', fetchedAt: 5 })).toEqual({
+      manifestUrl: 'https://a/m.json',
+      fetchedAt: 5,
+    });
+    expect(parseSiteIconMeta({ manifestUrl: 'x', fetchedAt: '5' })).toBeUndefined();
+    expect(parseSiteIconMeta({ manifestUrl: 'x', fetchedAt: Infinity })).toBeUndefined();
+    expect(parseSiteIconMeta(null)).toBeUndefined();
+  });
+
+  it('is stale when missing, a week old, or from the future', () => {
+    const now = 1_000_000_000_000;
+    const at = (fetchedAt: number) => ({ manifestUrl: 'https://a/m.json', fetchedAt });
+    expect(isStale(undefined, now)).toBe(true);
+    expect(isStale(at(now - 1000), now)).toBe(false);
+    expect(isStale(at(now - SITE_ICON_MAX_AGE_MS), now)).toBe(true);
+    expect(isStale(at(now + 60_000), now)).toBe(true);
+  });
+});
+
+describe('manifestUrlFrom', () => {
+  const domains = ['teams.cloud.microsoft', 'teams.microsoft.com'];
+  const from = (href: unknown) => manifestUrlFrom(href, domains, hostMatches);
+
+  it("accepts https manifests on the app's own hosts", () => {
+    expect(from('https://teams.cloud.microsoft/manifest.json')).toBe(
+      'https://teams.cloud.microsoft/manifest.json',
+    );
+    expect(from('https://x.teams.microsoft.com/m.json')).toBe(
+      'https://x.teams.microsoft.com/m.json',
+    );
+  });
+
+  it.each([
+    null,
+    42,
+    'manifest.json',
+    'http://teams.cloud.microsoft/manifest.json',
+    'https://evil.example/manifest.json',
+    'https://login.microsoftonline.com/manifest.json',
+    'https://u:p@teams.cloud.microsoft/manifest.json',
+    'file:///etc/passwd',
+    `https://teams.cloud.microsoft/${'a'.repeat(3000)}`,
+  ])('refuses %j', (href) => {
+    expect(from(href)).toBeUndefined();
+  });
+});
+
+describe('bestSize', () => {
+  it('takes 256 px or the next larger size, else the largest', () => {
+    expect(bestSize([16, 256, 512])).toBe(256);
+    expect(bestSize([16, 192, 512])).toBe(512);
+    expect(bestSize([16, 48])).toBe(48);
+    expect(bestSize([])).toBeUndefined();
   });
 });

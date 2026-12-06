@@ -4,6 +4,7 @@
 //   <dataHome>/applications/pwa4linux-<id>.desktop
 //   <dataHome>/icons/hicolor/scalable/apps/pwa4linux-<id>.svg
 //   <dataHome>/icons/hicolor/<n>x<n>/apps/pwa4linux-<id>.png
+//   <dataHome>/icons/hicolor/<n>x<n>/apps/pwa4linux-<id>-site.png   (icons from the site, #15)
 //
 // dataHome is $XDG_DATA_HOME or ~/.local/share. The deb/rpm packages ship the same layout
 // under /usr/share (system-files.ts); those launchers are found through $XDG_DATA_DIRS.
@@ -20,7 +21,13 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { launchCommand, type Runtime } from './autostart';
-import { desktopId, renderDesktopEntry } from './desktop-entry';
+import {
+  desktopEntryValue,
+  desktopId,
+  execProgram,
+  patchDesktopEntry,
+  renderDesktopEntry,
+} from './desktop-entry';
 import { ICON_SIZES, squarePngSize } from './icon';
 
 export interface LauncherApp {
@@ -123,21 +130,28 @@ export function installLauncher(
       name: app.name,
       comment: `${app.name} (pwa4linux)`,
       exec: launchCommand(runtime, app.appId),
-      icon: icons.length > 0 ? desktopId(app.appId) : app.icon,
+      icon: hasSiteIcons(dataHome, app.appId)
+        ? siteIconName(app.appId)
+        : icons.length > 0
+          ? desktopId(app.appId)
+          : app.icon,
       schemes: app.schemes,
     }),
   );
   return { desktopFile, icons };
 }
 
-/** Installed hicolor icon files of the app under one data dir (any size). */
+/** Installed hicolor icon files of the app under one data dir (any size, site icons too). */
 function installedIcons(dataDir: string, appId: string): string[] {
   const theme = iconThemeDir(dataDir);
   if (!existsSync(theme)) return [];
+  const names = [desktopId(appId), siteIconName(appId)];
   return readdirSync(theme).flatMap((size) =>
-    ['svg', 'png']
-      .map((ext) => path.join(theme, size, 'apps', `${desktopId(appId)}.${ext}`))
-      .filter((file) => existsSync(file)),
+    names.flatMap((name) =>
+      ['svg', 'png']
+        .map((ext) => path.join(theme, size, 'apps', `${name}.${ext}`))
+        .filter((file) => existsSync(file)),
+    ),
   );
 }
 
@@ -161,4 +175,123 @@ export function uninstallLauncher(dataHome: string, appId: string): string[] {
   remove(launcherFile(dataHome, appId));
   installedIcons(dataHome, appId).forEach(remove);
   return removed;
+}
+
+/**
+ * Themed name of the icons downloaded from the site. A name of its own, because the
+ * package's placeholder `scalable/pwa4linux-<id>.svg` matches every size and would win
+ * over the downloaded PNGs at sizes the site doesn't provide.
+ */
+export function siteIconName(appId: string): string {
+  return `${desktopId(appId)}-site`;
+}
+
+function siteThemeFile(dataHome: string, appId: string, size: number): string {
+  return path.join(iconThemeDir(dataHome), `${size}x${size}`, 'apps', `${siteIconName(appId)}.png`);
+}
+
+export function hasSiteIcons(dataHome: string, appId: string): boolean {
+  return [...ICON_SIZES].some((size) => existsSync(siteThemeFile(dataHome, appId, size)));
+}
+
+/**
+ * Makes the hicolor site icons match `files` (PNG paths by size): copies new or changed
+ * ones and removes sizes the site no longer has. Returns true if anything changed.
+ */
+export function installSiteIcons(
+  dataHome: string,
+  appId: string,
+  files: ReadonlyMap<number, string>,
+): boolean {
+  let changed = false;
+  for (const size of ICON_SIZES) {
+    const dest = siteThemeFile(dataHome, appId, size);
+    const src = files.get(size);
+    if (src === undefined) {
+      if (existsSync(dest)) {
+        rmSync(dest, { force: true });
+        changed = true;
+      }
+      continue;
+    }
+    if (existsSync(dest) && readFileSync(src).equals(readFileSync(dest))) continue;
+    mkdirSync(path.dirname(dest), { recursive: true });
+    copyFileSync(src, dest);
+    changed = true;
+  }
+  return changed;
+}
+
+/** Key marking a user launcher as a copy of the package's one, made for the site icon. */
+const COPY_KEY = 'X-Pwa4linux-Copied-From';
+
+/**
+ * Points the app's launcher at the site icon (`useSite`) or back at the regular one.
+ * Returns the launcher file if it was written or removed.
+ *
+ * - A launcher from `pwa4linux install` gets its Icon= changed in place; Exec stays as is.
+ * - With only the package's launcher (deb/rpm), a user copy with the site icon is written.
+ *   It shadows the package's entry by desktop id, is refreshed from it on every call so
+ *   package updates come through, and has TryExec so menus hide it once the package is gone.
+ * - Back to the regular icon, the copy is removed and the package's launcher applies again.
+ */
+export function syncLauncherIcon(
+  dataHome: string,
+  dataDirs: readonly string[],
+  appId: string,
+  useSite: boolean,
+): string | undefined {
+  const file = launcherFile(dataHome, appId);
+  const current = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  const isCopy = current !== undefined && desktopEntryValue(current, COPY_KEY) !== undefined;
+  const system = systemLauncher(
+    dataDirs.filter((dir) => path.resolve(dir) !== path.resolve(dataHome)),
+    appId,
+  );
+  let next: string | null | undefined; // null: remove the file
+  if (useSite) {
+    if (current !== undefined && !isCopy) {
+      next = patchDesktopEntry(current, { Icon: siteIconName(appId) });
+    } else if (system !== undefined) {
+      const text = readFileSync(system, 'utf8');
+      const program = execProgram(desktopEntryValue(text, 'Exec') ?? '');
+      next = patchDesktopEntry(text, {
+        Icon: siteIconName(appId),
+        TryExec: program !== undefined && path.isAbsolute(program) ? program : undefined,
+        [COPY_KEY]: system,
+      });
+    } else {
+      next = isCopy ? null : undefined;
+    }
+  } else if (isCopy) {
+    next = null;
+  } else if (current !== undefined && desktopEntryValue(current, 'Icon') === siteIconName(appId)) {
+    next = patchDesktopEntry(current, { Icon: desktopId(appId) });
+  }
+  if (next === undefined || next === current) return undefined;
+  if (next === null) rmSync(file, { force: true });
+  else writeAtomic(file, next);
+  return file;
+}
+
+export interface SiteIconChanges {
+  /** The hicolor site icons changed: refresh the icon cache. */
+  icons: boolean;
+  /** The launcher was written or removed: refresh the desktop database. */
+  launcher: boolean;
+}
+
+/**
+ * Puts stored site icons (PNG paths by size) into the user's icon theme and points the
+ * launcher at them, or with `files` undefined takes both back. Safe to call on every start.
+ */
+export function applySiteIcons(
+  dataHome: string,
+  dataDirs: readonly string[],
+  appId: string,
+  files: ReadonlyMap<number, string> | undefined,
+): SiteIconChanges {
+  const icons = installSiteIcons(dataHome, appId, files ?? new Map());
+  const launcher = syncLauncherIcon(dataHome, dataDirs, appId, files !== undefined) !== undefined;
+  return { icons, launcher };
 }

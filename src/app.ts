@@ -17,11 +17,30 @@ import { ConfigError, loadAppConfig } from './config/load';
 import type { AppConfig } from './config/schema';
 import { desktopId } from './desktop-entry';
 import { rasterIcon } from './icon';
-import { appIcon, hasThemedIcon, systemDataDirs, userDataHome } from './launchers';
+import {
+  appIcon,
+  applicationsDir,
+  applySiteIcons,
+  hasSiteIcons,
+  hasThemedIcon,
+  iconThemeDir,
+  siteIconName,
+  systemDataDirs,
+  userDataHome,
+} from './launchers';
 import { installNotificationClicks } from './notifications';
 import { installPermissions } from './permissions';
 import { installUrlPolicy } from './policy/install';
 import { allowedDomains } from './policy/url';
+import { run } from './run';
+import { bestSize } from './site-icon';
+import { watchSiteIcon } from './site-icon-fetch';
+import {
+  readSiteIcons,
+  removeSiteIcons,
+  siteIconsDir,
+  type StoredSiteIcons,
+} from './site-icon-store';
 import { findProtocolArg, resolveProtocolUrl, type Protocol } from './protocols';
 import { installScreenshare } from './screenshare/install';
 import { decideCookieChange } from './session-cookies';
@@ -117,6 +136,10 @@ function installDevBadgeHotkey(): void {
 const appsDir = path.join(app.getAppPath(), 'apps');
 const iconsDir = path.join(appsDir, 'icons');
 
+function dataHome(): string {
+  return userDataHome(process.env, app.getPath('home'));
+}
+
 function autostartTarget(): { configHome: string; app: AutostartApp; runtime: Runtime } {
   return {
     // appData is $XDG_CONFIG_HOME or ~/.config, the parent of autostart/.
@@ -125,12 +148,11 @@ function autostartTarget(): { configHome: string; app: AutostartApp; runtime: Ru
       appId: config.id,
       name: config.name,
       // The themed name survives a moved AppImage; a path into its mount would not.
-      icon: hasThemedIcon(
-        [userDataHome(process.env, app.getPath('home')), ...systemDataDirs(process.env)],
-        config.id,
-      )
-        ? desktopId(config.id)
-        : appIcon(config.icon, appsDir),
+      icon: hasSiteIcons(dataHome(), config.id)
+        ? siteIconName(config.id)
+        : hasThemedIcon([dataHome(), ...systemDataDirs(process.env)], config.id)
+          ? desktopId(config.id)
+          : appIcon(config.icon, appsDir),
     },
     runtime: {
       execPath: process.execPath,
@@ -177,6 +199,28 @@ function installSessionCookies(ses: Session, debug: boolean): void {
   });
 }
 
+/** The PNG for tray and window: a downloaded site icon, else the bundled raster icon. */
+function trayIconFile(icons: StoredSiteIcons | undefined): string {
+  const size = icons && bestSize(icons.files.keys());
+  const site = size === undefined ? undefined : icons?.files.get(size);
+  return site ?? rasterIcon(config.icon, path.join(iconsDir, 'default.png'), existsSync);
+}
+
+/**
+ * Brings the icon theme and the launcher in line with the stored site icons (or takes the
+ * site icon back when `siteIcon` is off), then refreshes the desktop's caches. Best effort.
+ */
+function applySiteIconFiles(icons: StoredSiteIcons | undefined): void {
+  const home = dataHome();
+  try {
+    const changes = applySiteIcons(home, systemDataDirs(process.env), config.id, icons?.files);
+    if (changes.icons) void run('gtk-update-icon-cache', ['-q', '-t', '-f', iconThemeDir(home)]);
+    if (changes.launcher) void run('update-desktop-database', [applicationsDir(home)]);
+  } catch (err) {
+    console.error(`pwa4linux: could not install the site icon: ${(err as Error).message}`);
+  }
+}
+
 async function ready(): Promise<void> {
   // Electron grants every permission until a handler is set, so this comes first.
   installWebHandlers();
@@ -192,6 +236,11 @@ async function ready(): Promise<void> {
   pendingLink = undefined;
   const intoMain = link?.open === 'main';
 
+  const siteIcons = siteIconsDir(app.getPath('userData'));
+  const storedIcons = config.siteIcon ? readSiteIcons(siteIcons) : undefined;
+  if (!config.siteIcon) removeSiteIcons(siteIcons);
+  applySiteIconFiles(storedIcons);
+
   const win = createMainWindow({
     config,
     url: intoMain ? link.url : config.startUrl,
@@ -203,6 +252,8 @@ async function ready(): Promise<void> {
   });
   mainWindow = win;
   win.on('closed', () => (mainWindow = undefined));
+  // X11 takes the window icon from here; Wayland compositors use the launcher's Icon=.
+  if (storedIcons) win.setIcon(trayIconFile(storedIcons));
   if (link?.open === 'window') createLinkWindow(config, link.url);
 
   const target = autostartTarget();
@@ -221,7 +272,7 @@ async function ready(): Promise<void> {
   const tray = config.tray.enabled
     ? createTray({
         name: config.name,
-        iconFile: rasterIcon(config.icon, path.join(iconsDir, 'default.png'), existsSync),
+        iconFile: trayIconFile(storedIcons),
         win,
         autostart: {
           isEnabled: () => isAutostartEnabled(target.configHome, config.id),
@@ -230,6 +281,23 @@ async function ready(): Promise<void> {
         overlay: config.badge.trayOverlay,
       })
     : undefined;
+
+  if (config.siteIcon) {
+    const start = new URL(config.startUrl).hostname.toLowerCase();
+    watchSiteIcon({
+      win,
+      ses: session.defaultSession,
+      domains: [start, ...config.internalDomains],
+      dir: siteIcons,
+      onChange: (icons) => {
+        applySiteIconFiles(icons);
+        const file = trayIconFile(icons);
+        tray?.setIcon(file);
+        if (!win.isDestroyed()) win.setIcon(file);
+      },
+      debug: !app.isPackaged,
+    });
+  }
 
   badge = installBadge(
     win,

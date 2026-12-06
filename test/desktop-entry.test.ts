@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { desktopId, quoteExecArg, renderDesktopEntry } from '../src/desktop-entry';
+import {
+  desktopEntryValue,
+  desktopId,
+  execProgram,
+  patchDesktopEntry,
+  quoteExecArg,
+  renderDesktopEntry,
+} from '../src/desktop-entry';
 
 describe('quoteExecArg', () => {
   it('leaves plain arguments alone', () => {
@@ -92,5 +99,80 @@ describe('renderDesktopEntry schemes', () => {
         schemes: ['a;\nExec=evil'],
       }),
     ).toThrow();
+  });
+});
+
+describe('patchDesktopEntry', () => {
+  const text = [
+    '[Desktop Entry]',
+    'Name=Teams',
+    'Icon=pwa4linux-teams',
+    'Exec=/opt/pwa4linux/pwa4linux --app=teams %u',
+    '',
+    '[Desktop Action new]',
+    'Icon=other',
+    '',
+  ].join('\n');
+
+  it('changes, adds and removes keys only in [Desktop Entry]', () => {
+    const out = patchDesktopEntry(text, {
+      Icon: 'pwa4linux-teams-site',
+      TryExec: '/opt/x',
+      Name: undefined,
+    });
+    expect(out).toBe(
+      [
+        '[Desktop Entry]',
+        'Icon=pwa4linux-teams-site',
+        'Exec=/opt/pwa4linux/pwa4linux --app=teams %u',
+        'TryExec=/opt/x',
+        '',
+        '[Desktop Action new]',
+        'Icon=other',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('escapes new values and leaves the file alone without changes', () => {
+    expect(patchDesktopEntry(text, {})).toBe(text);
+    expect(patchDesktopEntry('[Desktop Entry]\n', { Comment: 'a\nb' })).toBe(
+      '[Desktop Entry]\nComment=a\\nb\n',
+    );
+  });
+
+  it('rejects text without a [Desktop Entry] group', () => {
+    expect(() => patchDesktopEntry('Name=x\n', { Icon: 'y' })).toThrow();
+  });
+});
+
+describe('desktopEntryValue', () => {
+  const text = '[Desktop Entry]\nIcon=a\\sb\\\\c\n[Other]\nX-Key=1\n';
+
+  it('reads and unescapes a key of [Desktop Entry] only', () => {
+    expect(desktopEntryValue(text, 'Icon')).toBe('a b\\c');
+    expect(desktopEntryValue(text, 'X-Key')).toBeUndefined();
+    expect(desktopEntryValue(text, 'Name')).toBeUndefined();
+  });
+});
+
+describe('execProgram', () => {
+  it.each([
+    ['/opt/pwa4linux/pwa4linux --app=teams %u', '/opt/pwa4linux/pwa4linux'],
+    ['"/home/me/my apps/pwa4linux" --app=x', '/home/me/my apps/pwa4linux'],
+    ['"/a/\\$b" x', '/a/$b'],
+    ['', undefined],
+  ])('%j → %j', (exec, program) => {
+    expect(execProgram(exec)).toBe(program);
+  });
+
+  it('round-trips what renderDesktopEntry writes', () => {
+    const text = renderDesktopEntry({
+      appId: 'x',
+      name: 'X',
+      exec: ['/my apps/run', '--app=x'],
+      icon: 'i',
+    });
+    expect(execProgram(desktopEntryValue(text, 'Exec') ?? '')).toBe('/my apps/run');
   });
 });

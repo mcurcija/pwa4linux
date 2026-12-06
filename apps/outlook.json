@@ -12,6 +12,7 @@
   ],
   "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"],
   "persistSessionCookies": true,
+  "siteIcon": true,
   "permissions": ["notifications", "clipboard-sanitized-write", "fullscreen"],
   "protocols": [
     {
