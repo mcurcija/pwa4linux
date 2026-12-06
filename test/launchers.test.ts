@@ -7,12 +7,12 @@ import {
   installLauncher,
   isLauncherInstalled,
   launcherFile,
-  squarePngSize,
   systemDataDirs,
   systemLauncher,
   uninstallLauncher,
   userDataHome,
 } from '../src/launchers';
+import { squarePngSize } from '../src/icon';
 
 const repoIcons = path.resolve(__dirname, '..', 'apps', 'icons');
 const runtime = { execPath: '/opt/pwa4linux/pwa4linux', appPath: '/opt/x', isPackaged: true };

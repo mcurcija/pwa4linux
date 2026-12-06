@@ -21,9 +21,7 @@ import {
 import path from 'node:path';
 import { launchCommand, type Runtime } from './autostart';
 import { desktopId, renderDesktopEntry } from './desktop-entry';
-
-/** hicolor sizes that every icon theme index lists. */
-const ICON_SIZES = new Set([16, 22, 24, 32, 48, 64, 96, 128, 192, 256, 512]);
+import { ICON_SIZES, squarePngSize } from './icon';
 
 export interface LauncherApp {
   appId: string;
@@ -70,16 +68,6 @@ export function iconThemeDir(dataHome: string): string {
 
 export function isLauncherInstalled(dataHome: string, appId: string): boolean {
   return existsSync(launcherFile(dataHome, appId));
-}
-
-/** Width of a square PNG from its IHDR chunk, or undefined if it isn't one. */
-export function squarePngSize(data: Uint8Array): number | undefined {
-  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (data.length < 24 || signature.some((b, i) => data[i] !== b)) return undefined;
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (String.fromCharCode(...data.subarray(12, 16)) !== 'IHDR') return undefined;
-  const width = view.getUint32(16);
-  return width > 0 && width === view.getUint32(20) ? width : undefined;
 }
 
 /** Theme-relative destinations for the app's icon files: [source, destination][]. */

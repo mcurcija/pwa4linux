@@ -1,0 +1,141 @@
+{
+  "name": "Microsoft Teams (PWA)",
+  "short_name": "Teams (PWA)",
+  "icons": [
+    {
+      "purpose": "maskable",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/apple/teams-icon-pwa-v2025-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/apple/teams-icon-pwa-v2025-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/apple/teams-icon-pwa-v2025-256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/apple/teams-icon-pwa-v2025-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/apple/teams-icon-pwa-v2025-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-16.png",
+      "sizes": "16x16",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-48.png",
+      "sizes": "48x48",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-64.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-144.png",
+      "sizes": "144x144",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-150.png",
+      "sizes": "150x150",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/windows/teams-icon-pwa-v2025-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "src": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/microsoft_teams_logo_refresh_v2025.ico",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ],
+  "protocol_handlers": [
+    {
+      "protocol": "web+msteams",
+      "url": "/?clientType=pwa#deepLink=%s"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "id": "https://teams.cloud.microsoft/?clientType=pwa",
+  "start_url": "/?clientType=pwa",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#EBEBEB",
+  "scope": "/",
+  "scope_extensions": [
+    {
+      "type": "origin",
+      "origin": "https://teams.microsoft.com"
+    }
+  ],
+  "migrate_from": [
+    {
+      "id": "https://teams.microsoft.com/?clientType=pwa",
+      "behavior": "suggest"
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://teams.cloud.microsoft/manifest.json",
+      "id": "https://teams.cloud.microsoft/?clientType=pwa"
+    },
+    {
+      "platform": "windows",
+      "id": "MSTeams_8wekyb3d8bbwe!MSTeams"
+    }
+  ],
+  "display_override": ["window-controls-overlay"]
+}
