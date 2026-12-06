@@ -220,6 +220,10 @@
       "default": false,
       "type": "boolean"
     },
+    "siteIcon": {
+      "default": false,
+      "type": "boolean"
+    },
     "demo": {
       "default": false,
       "type": "boolean"

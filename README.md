@@ -54,6 +54,7 @@ pwa4linux fills that gap. It works for any web app, because each app is just a J
 | Calls: camera, microphone, screen sharing (PipeWire portal on Wayland) | 🧪 built, manual check open |
 | Protocol handlers (`msteams:`, `mailto:`), opt-in default handler | 🧪 built, manual check open |
 | Autostart | 🧪 built, manual check open |
+| App icons from the site's web app manifest (downloaded on your machine) | 🧪 built, manual check open |
 | Native Wayland (Electron ≥ 38 default) | ✅ via Electron |
 | Packages: AppImage, deb, rpm | ✅ rpm on Fedora KDE; deb and AppImage checks open |
 | Flatpak | 📋 planned |
@@ -96,6 +97,8 @@ pwa4linux --help                       # all commands
 ```
 
 On first start, each app asks you to sign in once. Its session is kept in `~/.config/pwa4linux/<id>`.
+
+**App icons:** pwa4linux ships placeholder icons. After the first start, Teams and Outlook download the icons from their site's web app manifest into `~/.config/pwa4linux/<id>/site-icons/` and use them for the tray and the launcher. The launcher's icon is changed in your own `~/.local/share/applications` (with a deb/rpm, a copy of the package's launcher is written there). They are checked again weekly. Set `"siteIcon": false` in `~/.config/pwa4linux/<id>.json` to keep the placeholders; add `"icon": "/path/to/icon.png"` as well to use your own.
 
 Launchers declare the app's link schemes (`msteams:`, `mailto:`), but pwa4linux never makes itself the default handler on its own; `set-default-mailto` is the opt-in.
 

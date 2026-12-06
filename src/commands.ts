@@ -17,11 +17,9 @@ import {
   systemLauncher,
   uninstallLauncher,
 } from './launchers';
+import type { RunResult } from './run';
 
-export interface RunResult {
-  ok: boolean;
-  stdout: string;
-}
+export type { RunResult } from './run';
 
 export interface CommandContext {
   /** Bundled configs (`apps/`). */

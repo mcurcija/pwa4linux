@@ -1,21 +1,13 @@
 // Entry: `pwa4linux <command> …` manages launchers; anything else runs an app (app.ts).
 
 import { app } from 'electron';
-import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { runApp } from './app';
 import { CliError, parseCommand, userArgs, type Command } from './cli';
-import { runCommand, type RunResult } from './commands';
+import { runCommand } from './commands';
 import { systemDataDirs, userDataHome } from './launchers';
-
-function run(command: string, args: string[]): Promise<RunResult> {
-  return new Promise((resolve) => {
-    execFile(command, args, { timeout: 10_000 }, (err, stdout) => {
-      resolve({ ok: !err, stdout: String(stdout) });
-    });
-  });
-}
+import { run } from './run';
 
 /** Runs a subcommand without windows, single-instance lock or per-app userData. */
 function runSubcommand(command: Command): void {

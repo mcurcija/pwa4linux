@@ -15,6 +15,8 @@ export interface TrayOptions {
 
 export interface TrayHandle {
   setBadge(badge: Badge): void;
+  /** Swaps the icon, e.g. for one downloaded from the site; the badge stays on it. */
+  setIcon(iconFile: string): void;
 }
 
 /** Size the badged icon is rendered at. SNI hosts scale it down to the panel size. */
@@ -47,7 +49,7 @@ const alive = new Set<Tray>();
  * does is in the menu too.
  */
 export function createTray({ name, iconFile, win, autostart, overlay }: TrayOptions): TrayHandle {
-  const image = nativeImage.createFromPath(iconFile);
+  let image = nativeImage.createFromPath(iconFile);
   if (image.isEmpty()) console.warn(`pwa4linux: could not load tray icon ${iconFile}`);
   const t = new Tray(image);
   alive.add(t);
@@ -95,14 +97,30 @@ export function createTray({ name, iconFile, win, autostart, overlay }: TrayOpti
   win.on('restore', rebuild);
   rebuild();
 
-  const badged = !overlay || image.isEmpty() ? undefined : badgedIcons(image);
+  const badgedFor = (base: NativeImage): ((label: string) => NativeImage) | undefined =>
+    !overlay || base.isEmpty() ? undefined : badgedIcons(base);
+  let badged = badgedFor(image);
+  let label: string | null = null;
+  const draw = (): void => {
+    if (t.isDestroyed()) return;
+    t.setImage(label === null || badged === undefined ? image : badged(label));
+  };
   return {
     setBadge(badge) {
       if (t.isDestroyed()) return;
       t.setToolTip(badgeTooltip(name, badge));
-      if (badged === undefined) return;
-      const label = overlayLabel(badge);
-      t.setImage(label === null ? image : badged(label));
+      label = overlayLabel(badge);
+      if (badged !== undefined) draw();
+    },
+    setIcon(file) {
+      const next = nativeImage.createFromPath(file);
+      if (next.isEmpty()) {
+        console.warn(`pwa4linux: could not load tray icon ${file}`);
+        return;
+      }
+      image = next;
+      badged = badgedFor(image);
+      draw();
     },
   };
 }

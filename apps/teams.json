@@ -7,6 +7,7 @@
   "internalDomains": ["teams.microsoft.com", "teams.cloud.microsoft", "teams.live.com"],
   "authDomains": ["login.microsoftonline.com", "login.microsoft.com", "login.live.com"],
   "persistSessionCookies": true,
+  "siteIcon": true,
   "permissions": [
     "notifications",
     "media",

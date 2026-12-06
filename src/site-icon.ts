@@ -104,3 +104,57 @@ export function checkIconPng(data: Uint8Array, size: number): string | undefined
   if (actual !== size) return `${actual}x${actual} instead of ${size}x${size}`;
   return undefined;
 }
+
+/** How long downloaded icons are used before the manifest is read again. */
+export const SITE_ICON_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Largest manifest accepted; Teams' is ~3 KiB. */
+export const MAX_MANIFEST_BYTES = 256 * 1024;
+
+/** What `site-icons/meta.json` records about the last download. */
+export interface SiteIconMeta {
+  manifestUrl: string;
+  /** Milliseconds since the epoch. */
+  fetchedAt: number;
+}
+
+export function parseSiteIconMeta(value: unknown): SiteIconMeta | undefined {
+  if (!isRecord(value)) return undefined;
+  const { manifestUrl, fetchedAt } = value;
+  if (typeof manifestUrl !== 'string' || typeof fetchedAt !== 'number') return undefined;
+  if (!Number.isFinite(fetchedAt)) return undefined;
+  return { manifestUrl, fetchedAt };
+}
+
+/** True when the icons should be downloaded again. A clock set back counts as stale. */
+export function isStale(meta: SiteIconMeta | undefined, now: number): boolean {
+  if (meta === undefined) return true;
+  const age = now - meta.fetchedAt;
+  return age < 0 || age >= SITE_ICON_MAX_AGE_MS;
+}
+
+/**
+ * The manifest URL the page names, if it may be read: https and on one of the app's own
+ * domains (not the sign-in hosts), since the manifest decides what gets downloaded.
+ */
+export function manifestUrlFrom(
+  href: unknown,
+  domains: readonly string[],
+  hostMatches: (url: string, domains: readonly string[]) => boolean,
+): string | undefined {
+  if (typeof href !== 'string' || href.length > 2048) return undefined;
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return undefined;
+  return hostMatches(url.href, domains) ? url.href : undefined;
+}
+
+/** The size to show where one image is needed (tray, window): 256 px or the nearest. */
+export function bestSize(sizes: Iterable<number>, target = 256): number | undefined {
+  const list = [...sizes].sort((a, b) => a - b);
+  return list.find((s) => s >= target) ?? list[list.length - 1];
+}

@@ -65,6 +65,7 @@ describe('defaults', () => {
       protocols: [],
       autostart: false,
       persistSessionCookies: false,
+      siteIcon: false,
       demo: false,
     });
   });

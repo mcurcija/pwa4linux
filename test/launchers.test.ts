@@ -3,10 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  applySiteIcons,
+  hasSiteIcons,
   hasThemedIcon,
   installLauncher,
   isLauncherInstalled,
   launcherFile,
+  siteIconName,
+  syncLauncherIcon,
   systemDataDirs,
   systemLauncher,
   uninstallLauncher,
@@ -110,5 +114,103 @@ describe('data dirs', () => {
     expect(systemLauncher([other, dataHome], 'teams')).toBe(launcherFile(dataHome, 'teams'));
     expect(hasThemedIcon([other, dataHome], 'teams')).toBe(true);
     expect(hasThemedIcon([other, dataHome], 'outlook')).toBe(false);
+  });
+});
+
+describe('site icons', () => {
+  const systemExec = '/opt/pwa4linux/pwa4linux';
+  let system: string;
+  let files: Map<number, string>;
+  const theme = (size: number) =>
+    path.join(dataHome, 'icons', 'hicolor', `${size}x${size}`, 'apps', 'pwa4linux-teams-site.png');
+  const teams = {
+    appId: 'teams',
+    name: 'Microsoft Teams',
+    icon: path.join(repoIcons, 'teams.svg'),
+    schemes: ['msteams'],
+  };
+
+  beforeEach(() => {
+    // The package's launcher, as system-files.ts writes it.
+    system = path.join(dataHome, 'usr');
+    installLauncher(system, teams, { execPath: systemExec, appPath: '', isPackaged: true });
+    const store = path.join(dataHome, 'store');
+    mkdirSync(store);
+    files = new Map(
+      [48, 256].map((size) => {
+        const file = path.join(store, `${size}.png`);
+        writeFileSync(file, png(size, size));
+        return [size, file] as [number, string];
+      }),
+    );
+  });
+
+  it('installs the PNGs under their own name and removes sizes that went away', () => {
+    expect(applySiteIcons(dataHome, [system], 'teams', files).icons).toBe(true);
+    expect(existsSync(theme(48)) && existsSync(theme(256))).toBe(true);
+    expect(hasSiteIcons(dataHome, 'teams')).toBe(true);
+    expect(applySiteIcons(dataHome, [system], 'teams', files)).toEqual({
+      icons: false,
+      launcher: false,
+    });
+    files.delete(48);
+    expect(applySiteIcons(dataHome, [system], 'teams', files).icons).toBe(true);
+    expect(existsSync(theme(48))).toBe(false);
+  });
+
+  it('copies the package launcher with the site icon, and removes the copy again', () => {
+    expect(applySiteIcons(dataHome, [system], 'teams', files).launcher).toBe(true);
+    const text = readFileSync(launcherFile(dataHome, 'teams'), 'utf8');
+    expect(text).toContain(`Icon=${siteIconName('teams')}\n`);
+    expect(text).toContain(`Exec=${systemExec} --app=teams %u\n`);
+    expect(text).toContain(`TryExec=${systemExec}\n`);
+    expect(text).toContain(`X-Pwa4linux-Copied-From=${launcherFile(system, 'teams')}\n`);
+    expect(text).toContain('MimeType=x-scheme-handler/msteams;\n');
+
+    expect(applySiteIcons(dataHome, [system], 'teams', undefined)).toEqual({
+      icons: true,
+      launcher: true,
+    });
+    expect(isLauncherInstalled(dataHome, 'teams')).toBe(false);
+    expect(hasSiteIcons(dataHome, 'teams')).toBe(false);
+  });
+
+  it('refreshes the copy from the package launcher', () => {
+    applySiteIcons(dataHome, [system], 'teams', files);
+    const pkg = launcherFile(system, 'teams');
+    writeFileSync(pkg, readFileSync(pkg, 'utf8').replace('Name=Microsoft Teams', 'Name=Teams 2'));
+    expect(syncLauncherIcon(dataHome, [system], 'teams', true)).toBe(
+      launcherFile(dataHome, 'teams'),
+    );
+    expect(readFileSync(launcherFile(dataHome, 'teams'), 'utf8')).toContain('Name=Teams 2\n');
+    expect(syncLauncherIcon(dataHome, [system], 'teams', true)).toBeUndefined();
+  });
+
+  it('changes only Icon= of a launcher from pwa4linux install', () => {
+    const devRuntime = { execPath: '/dev/electron', appPath: '/dev/repo', isPackaged: false };
+    installLauncher(dataHome, teams, devRuntime);
+    const before = readFileSync(launcherFile(dataHome, 'teams'), 'utf8');
+    applySiteIcons(dataHome, [system], 'teams', files);
+    const after = readFileSync(launcherFile(dataHome, 'teams'), 'utf8');
+    expect(after).toBe(before.replace('Icon=pwa4linux-teams\n', 'Icon=pwa4linux-teams-site\n'));
+
+    applySiteIcons(dataHome, [system], 'teams', undefined);
+    expect(readFileSync(launcherFile(dataHome, 'teams'), 'utf8')).toBe(before);
+  });
+
+  it('makes pwa4linux install use the site icon once it is there', () => {
+    applySiteIcons(dataHome, [], 'teams', files);
+    installLauncher(dataHome, teams, runtime);
+    expect(readFileSync(launcherFile(dataHome, 'teams'), 'utf8')).toContain(
+      'Icon=pwa4linux-teams-site\n',
+    );
+  });
+
+  it('does nothing without any launcher, and uninstall removes the site icons', () => {
+    expect(applySiteIcons(dataHome, [], 'teams', files).launcher).toBe(false);
+    expect(isLauncherInstalled(dataHome, 'teams')).toBe(false);
+    installLauncher(dataHome, teams, runtime);
+    uninstallLauncher(dataHome, 'teams');
+    expect(hasSiteIcons(dataHome, 'teams')).toBe(false);
   });
 });

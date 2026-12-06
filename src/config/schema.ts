@@ -210,6 +210,12 @@ export const appConfigSchema = z.strictObject({
    * a tenant's "don't keep me signed in" choice on this client.
    */
   persistSessionCookies: z.boolean().default(false),
+  /**
+   * Download the icons from the site's web app manifest and use them for the launcher, the
+   * tray and the window (issue #15). They are stored per user and checked again weekly; the
+   * bundled `icon` is used until then and whenever there is no usable manifest.
+   */
+  siteIcon: z.boolean().default(false),
   /** A test app: `pwa4linux install --all` skips it, installing it by name still works. */
   demo: z.boolean().default(false),
 });
